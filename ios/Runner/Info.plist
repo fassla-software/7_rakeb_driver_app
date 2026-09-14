@@ -30,9 +30,16 @@
 				<key>CFBundleURLSchemes</key>
 				<array>
 					<string>com.googleusercontent.apps.76471554747-v75i70jngr4mpr9cmhf5lbnj412grc2m</string>
+					<string>fb1845034439986697</string>
 				</array>
 			</dict>
 		</array>
+		<key>FacebookAppID</key>
+		<string>1845034439986697</string>
+		<key>FacebookClientToken</key>
+		<string>10891b6d520a8ce2e70e95ac78860c42</string>
+		<key>FacebookDisplayName</key>
+		<string>captain 7-rakep</string>
 		<key>CFBundleVersion</key>
 		<string>$(FLUTTER_BUILD_NUMBER)</string>
 		<key>LSRequiresIPhoneOS</key>
@@ -75,16 +82,5 @@
 		</array>
 		<key>UIViewControllerBasedStatusBarAppearance</key>
 		<false />
-		<key>CFBundleURLTypes</key>
-		<array>
-			<dict>
-				<key>CFBundleTypeRole</key>
-				<string>Editor</string>
-				<key>CFBundleURLSchemes</key>
-				<array>
-					<string>com.googleusercontent.apps.76471554747-v75i70jngr4mpr9cmhf5lbnj412grc2m</string>
-				</array>
-			</dict>
-		</array>
 	</dict>
 </plist>
