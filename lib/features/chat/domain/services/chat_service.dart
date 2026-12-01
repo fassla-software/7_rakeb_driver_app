@@ -33,4 +33,19 @@ class ChatService implements ChatServiceInterface {
   Future findChannelRideStatus(String channelId) {
     return chatRepositoryInterface.findChannelRideStatus(channelId);
   }
+
+  @override
+  Future requestPhone(String channelId) {
+    return chatRepositoryInterface.requestPhone(channelId);
+  }
+
+  @override
+  Future respondPhone(String channelId, String action) {
+    return chatRepositoryInterface.respondPhone(channelId, action);
+  }
+
+  @override
+  Future getPhoneStatus(String channelId) {
+    return chatRepositoryInterface.getPhoneStatus(channelId);
+  }
 }

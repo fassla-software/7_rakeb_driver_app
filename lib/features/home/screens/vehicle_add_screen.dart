@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dotted_border/dotted_border.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:get/get.dart';
 import 'package:ride_sharing_user_app/common_widgets/app_bar_widget.dart';
@@ -33,6 +34,8 @@ class _VehicleAddScreenState extends State<VehicleAddScreen> {
   TextEditingController vinNumberController = TextEditingController();
   TextEditingController transmissionController = TextEditingController();
   TextEditingController parcelWeightCapacity = TextEditingController();
+  TextEditingController bagCapacityController = TextEditingController();
+  bool hasAc = true;
   final ScrollController _scrollController = ScrollController();
 
   FocusNode licencePlateFocus = FocusNode();
@@ -59,6 +62,11 @@ class _VehicleAddScreenState extends State<VehicleAddScreen> {
           .setFuelType(widget.vehicleInfo!.fuelType!, false);
       parcelWeightCapacity.text =
           (widget.vehicleInfo?.parcelWeightCapacity ?? '').toString();
+      hasAc = widget.vehicleInfo?.hasAc ?? true;
+      if (widget.vehicleInfo?.bagCapacity != null) {
+        bagCapacityController.text =
+            widget.vehicleInfo!.bagCapacity.toString();
+      }
     }
     super.initState();
   }
@@ -351,6 +359,76 @@ class _VehicleAddScreenState extends State<VehicleAddScreen> {
                   underline: const SizedBox(),
                 ),
               ),
+              TextFieldTitleWidget(title: 'bag_capacity'.tr),
+              TextField(
+                controller: bagCapacityController,
+                style: textRegular.copyWith(
+                    fontSize: Dimensions.fontSizeDefault,
+                    color: Theme.of(context).textTheme.bodyMedium?.color),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                textInputAction: TextInputAction.done,
+                cursorColor: Theme.of(context).primaryColor,
+                decoration: InputDecoration(
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(50),
+                    borderSide: BorderSide(
+                        width: 0.5,
+                        color: Theme.of(context).hintColor.withOpacity(0.5)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(50),
+                    borderSide: BorderSide(
+                        width: 0.5, color: Theme.of(context).primaryColor),
+                  ),
+                  hintText: 'enter_bag_capacity'.tr,
+                  fillColor: Theme.of(context).cardColor,
+                  hintStyle: textRegular.copyWith(
+                    fontSize: Dimensions.fontSizeSmall,
+                    color: Theme.of(context)
+                        .textTheme
+                        .bodyMedium!
+                        .color!
+                        .withOpacity(0.5),
+                  ),
+                  filled: true,
+                ),
+              ),
+              const SizedBox(height: Dimensions.paddingSizeDefault),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Dimensions.paddingSizeDefault,
+                  vertical: Dimensions.paddingSizeExtraSmall,
+                ),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius:
+                      BorderRadius.circular(Dimensions.paddingSizeExtraLarge),
+                  border: Border.all(
+                      width: .7,
+                      color: Theme.of(context).hintColor.withOpacity(.3)),
+                ),
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    'has_ac'.tr,
+                    style: textMedium.copyWith(
+                      fontSize: Dimensions.fontSizeDefault,
+                      color: Theme.of(context).textTheme.bodyMedium!.color,
+                    ),
+                  ),
+                  subtitle: Text(
+                    hasAc ? 'ac_working'.tr : 'ac_not_working'.tr,
+                    style: textRegular.copyWith(
+                      fontSize: Dimensions.fontSizeSmall,
+                      color: Theme.of(context).hintColor,
+                    ),
+                  ),
+                  value: hasAc,
+                  activeColor: Theme.of(context).primaryColor,
+                  onChanged: (val) => setState(() => hasAc = val),
+                ),
+              ),
               if (widget.vehicleInfo == null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
@@ -505,7 +583,10 @@ class _VehicleAddScreenState extends State<VehicleAddScreen> {
                                   "123456789",
                               ownership: 'driver',
                               parcelCapacityWeight:
-                                  parcelWeightCapacity.text.trim());
+                                  parcelWeightCapacity.text.trim(),
+                              hasAc: hasAc,
+                              bagCapacity: int.tryParse(
+                                  bagCapacityController.text.trim()));
                           if (widget.vehicleInfo == null) {
                             profileController.addNewVehicle(body);
                           } else {

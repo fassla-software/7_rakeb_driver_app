@@ -113,48 +113,57 @@ class ApiClient extends GetxService {
       }
       http.MultipartRequest request =
           http.MultipartRequest('POST', Uri.parse(appBaseUrl + uri));
-      request.headers.addAll(headers ?? _mainHeaders);
+      final Map<String, String> reqHeaders = Map.from(headers ?? _mainHeaders);
+      reqHeaders.remove('Content-Type');
+      request.headers.addAll(reqHeaders);
 
-      if (logo != null) {
-        if (logo.file != null) {
-          Uint8List list = await logo.file!.readAsBytes();
-          request.files.add(http.MultipartFile(
-            logo.key,
-            logo.file!.readAsBytes().asStream(),
-            list.length,
-            filename: '${DateTime.now().toString()}.png',
-          ));
-        }
+      if (logo != null && logo.file != null && File(logo.file!.path).existsSync()) {
+        Uint8List list = await logo.file!.readAsBytes();
+        request.files.add(http.MultipartFile(
+          logo.key,
+          logo.file!.readAsBytes().asStream(),
+          list.length,
+          filename: '${DateTime.now().toString()}.png',
+        ));
       }
 
       for (MultipartBody multipart in multipartBody) {
-        if (multipart.file != null) {
+        if (multipart.file != null && File(multipart.file!.path).existsSync()) {
           Uint8List list = await multipart.file!.readAsBytes();
+          String fileName = basename(multipart.file!.path);
+          if (!fileName.contains('.')) {
+            fileName = '${DateTime.now().toString()}.png';
+          }
           request.files.add(http.MultipartFile(
             multipart.key,
             multipart.file!.readAsBytes().asStream(),
             list.length,
-            filename: '${DateTime.now().toString()}.png',
+            filename: fileName,
           ));
         }
       }
 
       if (otherFile.isNotEmpty) {
         for (MultipartDocument file in otherFile) {
-          File aaa = File(file.file!.path!);
-          Uint8List list0 = await aaa.readAsBytes();
-          var part = http.MultipartFile(
-              'other_documents[]', aaa.readAsBytes().asStream(), list0.length,
-              filename: basename(aaa.path));
-          request.files.add(part);
+          if (file.file?.path != null && File(file.file!.path!).existsSync()) {
+            File aaa = File(file.file!.path!);
+            Uint8List list0 = await aaa.readAsBytes();
+            var part = http.MultipartFile(
+                'other_documents[]', aaa.readAsBytes().asStream(), list0.length,
+                filename: basename(aaa.path));
+            request.files.add(part);
+          }
         }
       }
 
       request.fields.addAll(body);
-      http.Response response =
-          await http.Response.fromStream(await request.send());
+      http.Response response = await http.Response.fromStream(
+          await request.send().timeout(const Duration(seconds: 60)));
       return handleResponse(response, uri);
     } catch (e) {
+      if (kDebugMode) {
+        log('====> Multipart Error ($uri): $e');
+      }
       return Response(statusCode: 1, statusText: noInternetMessage);
     }
   }

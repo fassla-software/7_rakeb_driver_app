@@ -22,6 +22,11 @@ abstract class ProfileRepositoryInterface implements RepositoryInterface {
       String identityNumber,
       XFile? profile,
       List<MultipartBody>? identityImage,
-      List<String> services);
+      List<String> services,
+      {String? identityExpireDate,
+      XFile? criminalRecord,
+      XFile? drugTest});
   Future<Response> getProfileLevelInfo();
+  Future<Response?> setDestinationMode(
+      {required bool enabled, double? lat, double? lng, String? address});
 }

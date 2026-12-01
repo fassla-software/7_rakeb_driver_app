@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'dart:collection';
-import 'package:custom_map_markers/custom_map_markers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_polyline_points/flutter_polyline_points.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
 import 'package:ride_sharing_user_app/features/splash/controllers/splash_controller.dart';
 import 'package:ride_sharing_user_app/util/app_constants.dart';
@@ -40,14 +40,28 @@ class RiderMapController extends GetxController implements GetxService {
   bool get checkIsRideAccept => _checkIsRideAccept;
   bool isTrafficEnable = false;
 
-  Set<Marker> markers = HashSet<Marker>();
-  final List<MarkerData> _customMarkers = [];
-  List<MarkerData> get customMarkers => _customMarkers;
+  List<Marker> markers = [];
   PolylinePoints polylinePoints = PolylinePoints();
-  Set<Polyline> polylines = {};
+  List<Polyline> polylines = [];
   List<LatLng> polylineCoordinateList = [];
 
-  GoogleMapController? mapController;
+  MapController? mapController;
+  final GlobalKey mapBoundaryKey = GlobalKey();
+
+  Future<Uint8List?> captureMapSnapshot() async {
+    try {
+      final boundary = mapBoundaryKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary == null) return null;
+      final ui.Image image = await boundary.toImage(pixelRatio: 2.0);
+      final ByteData? byteData =
+          await image.toByteData(format: ui.ImageByteFormat.png);
+      return byteData?.buffer.asUint8List();
+    } catch (e) {
+      debugPrint('Failed to capture map snapshot: $e');
+      return null;
+    }
+  }
 
   bool profileOnline = true;
   void toggleProfileStatus() {
@@ -105,8 +119,8 @@ class RiderMapController extends GetxController implements GetxService {
 
   void initializeData() {
     Get.find<RideController>().polyline = '';
-    markers = {};
-    polylines = {};
+    markers = [];
+    polylines = [];
     _isLoading = false;
   }
 
@@ -114,8 +128,8 @@ class RiderMapController extends GetxController implements GetxService {
     _checkIsRideAccept = !_checkIsRideAccept;
   }
 
-  void setMapController(GoogleMapController mapController) {
-    mapController = mapController;
+  void setMapController(MapController controller) {
+    mapController = controller;
   }
 
   double sheetHeight = 0;
@@ -194,9 +208,8 @@ class RiderMapController extends GetxController implements GetxService {
   _addPolyLine(List<LatLng> polylineCoordinates) {
     polylines.clear();
     Polyline polyline = Polyline(
-      polylineId: const PolylineId('poly'),
       points: polylineCoordinates,
-      width: 5,
+      strokeWidth: 5,
       color: Theme.of(Get.context!).primaryColor,
     );
     polylines.add(polyline);
@@ -205,97 +218,68 @@ class RiderMapController extends GetxController implements GetxService {
 
   void setFromToMarker(LatLng from, LatLng to,
       {bool updateLiveLocation = false}) async {
-    markers = HashSet();
-    Uint8List fromMarker =
-        await convertAssetToUnit8List(Images.fromIcon, width: 125);
-    Uint8List toMarker =
-        await convertAssetToUnit8List(Images.targetLocationIcon, width: 75);
+    markers = [];
 
     markers.add(Marker(
-      markerId: const MarkerId('from'),
-      position: from,
-      infoWindow: InfoWindow(
-        title: Get.find<RideController>().tripDetail?.pickupAddress ?? '',
-        snippet: 'pick_up_location'.tr,
-      ),
-      anchor: const Offset(0.5, 0.6),
-      icon: BitmapDescriptor.fromBytes(fromMarker),
+      key: const Key('from'),
+      point: from,
+      width: 45,
+      height: 45,
+      alignment: Alignment.topCenter,
+      child: Image.asset(Images.fromIcon),
     ));
 
     markers.add(Marker(
-      markerId: const MarkerId('to'),
-      position: to,
-      anchor: const Offset(0.5, 0.6),
-      infoWindow: InfoWindow(
-        title: Get.find<RideController>().tripDetail?.destinationAddress ?? '',
-        snippet: 'destination'.tr,
-      ),
-      icon: BitmapDescriptor.fromBytes(toMarker),
+      key: const Key('to'),
+      point: to,
+      width: 35,
+      height: 35,
+      alignment: Alignment.topCenter,
+      child: Image.asset(Images.targetLocationIcon),
     ));
 
     try {
-      LatLngBounds? bounds;
       if (mapController != null) {
-        if (from.latitude < to.latitude) {
-          bounds = LatLngBounds(southwest: from, northeast: to);
-        } else {
-          bounds = LatLngBounds(southwest: to, northeast: from);
-        }
+        final bounds = LatLngBounds.fromPoints([from, to]);
+        mapController!.fitCamera(
+          CameraFit.bounds(
+            bounds: bounds,
+            padding: const EdgeInsets.all(60),
+          ),
+        );
       }
-      LatLng centerBounds = LatLng(
-        (bounds!.northeast.latitude + bounds.southwest.latitude) / 2,
-        (bounds.northeast.longitude + bounds.southwest.longitude) / 2,
-      );
-      double bearing = Geolocator.bearingBetween(
-          from.latitude, from.longitude, to.latitude, to.longitude);
-      mapController!
-          .moveCamera(CameraUpdate.newCameraPosition(CameraPosition(
-        bearing: bearing,
-        target: centerBounds,
-        zoom: 16,
-      )))
-          .catchError((e) {
-        debugPrint('Error moving camera: $e');
-      });
-      setMapPosition(mapController, bounds, centerBounds, bearing,
-          padding: 0.5);
     } catch (e) {
-      // debugPrint('jhkygutyv' + e.toString());
+      debugPrint('Error fitting camera bounds: $e');
     }
 
     update();
   }
 
   void updateMarkerAndCircle(LatLng? latLong) async {
-    markers.removeWhere((marker) => marker.markerId.value == "home");
-    Uint8List car =
-        await convertAssetToUnit8List(Images.mapLocationIcon, width: 250);
-
-    if (currentRideState.name == "initial") {
-      car = await convertAssetToUnit8List(Images.mapLocationIcon, width: 50);
-    } else {
-      car = await convertAssetToUnit8List(
-          Get.find<ProfileController>().profileInfo?.vehicle?.category?.type ==
-                  'car'
-              ? Images.carIconTop
-              : Images.bike,
-          width: 50);
-    }
+    markers.removeWhere((marker) => marker.key == const Key('home'));
+    final String carAsset = currentRideState.name == "initial"
+        ? Images.mapLocationIcon
+        : (Get.find<ProfileController>().profileInfo?.vehicle?.category?.type ==
+                'car'
+            ? Images.carIconTop
+            : Images.bike);
 
     if (polylineCoordinateList.isNotEmpty) {
+      final double bearing = _calculateBearing(
+          polylineCoordinateList.first,
+          polylineCoordinateList.length > 1
+              ? polylineCoordinateList[1]
+              : polylineCoordinateList.last);
       markers.add(Marker(
-        markerId: const MarkerId("home"),
-        position: latLong ?? polylineCoordinateList.first,
-        rotation: _calculateBearing(
-            polylineCoordinateList.first,
-            polylineCoordinateList.length > 1
-                ? polylineCoordinateList[1]
-                : polylineCoordinateList.last),
-        draggable: false,
-        zIndex: 2,
-        flat: true,
-        anchor: const Offset(0.5, 0.5),
-        icon: BitmapDescriptor.fromBytes(car),
+        key: const Key('home'),
+        point: latLong ?? polylineCoordinateList.first,
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        child: Transform.rotate(
+          angle: bearing * (math.pi / 180.0),
+          child: Image.asset(carAsset),
+        ),
       ));
     }
     update();
@@ -333,17 +317,11 @@ class RiderMapController extends GetxController implements GetxService {
         .asUint8List();
   }
 
-  Future<void> setMapPosition(GoogleMapController? controller,
-      LatLngBounds? bounds, LatLng centerBounds, double bearing,
+  Future<void> setMapPosition(MapController? controller, LatLngBounds? bounds,
+      LatLng centerBounds, double bearing,
       {double padding = 0.5}) async {
     try {
-      controller
-          ?.moveCamera(CameraUpdate.newCameraPosition(
-        CameraPosition(target: _initialPosition, zoom: AppConstants.mapZoom),
-      ))
-          .catchError((e) {
-        debugPrint('Error moving camera: $e');
-      });
+      controller?.move(_initialPosition, AppConstants.mapZoom);
     } catch (e) {
       debugPrint('Error moving camera: $e');
     }
@@ -352,35 +330,17 @@ class RiderMapController extends GetxController implements GetxService {
 
   void boundMapScreen(LatLng startingPoint, LatLng endingPoint) {
     try {
-      LatLngBounds? bounds;
       if (mapController != null) {
-        if (startingPoint.latitude < endingPoint.latitude) {
-          bounds =
-              LatLngBounds(southwest: startingPoint, northeast: endingPoint);
-        } else {
-          bounds =
-              LatLngBounds(southwest: endingPoint, northeast: startingPoint);
-        }
+        final bounds = LatLngBounds.fromPoints([startingPoint, endingPoint]);
+        mapController!.fitCamera(
+          CameraFit.bounds(
+            bounds: bounds,
+            padding: const EdgeInsets.all(60),
+          ),
+        );
       }
-      LatLng centerBounds = LatLng(
-        (bounds!.northeast.latitude + bounds.southwest.latitude) / 2,
-        (bounds.northeast.longitude + bounds.southwest.longitude) / 2,
-      );
-      double bearing = Geolocator.bearingBetween(startingPoint.latitude,
-          startingPoint.longitude, endingPoint.latitude, endingPoint.longitude);
-      mapController!
-          .moveCamera(CameraUpdate.newCameraPosition(CameraPosition(
-        bearing: bearing,
-        target: centerBounds,
-        zoom: 16,
-      )))
-          .catchError((e) {
-        debugPrint('Error moving camera: $e');
-      });
-      setMapPosition(mapController, bounds, centerBounds, bearing,
-          padding: 0.5);
     } catch (e) {
-      // debugPrint('jhkygutyv' + e.toString());
+      debugPrint('Error bounding map screen: $e');
     }
   }
 

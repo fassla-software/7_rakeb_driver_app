@@ -22,6 +22,7 @@ class AppConstants {
   static const String resetPassword = '/api/driver/auth/reset-password';
   static const String changePassword = '/api/user/change-password';
   static const String onlineOfflineStatus = '/api/driver/update-online-status';
+  static const String destinationMode = '/api/driver/destination-mode';
   static const String profileInfo = '/api/driver/info';
   static const String updateProfileInfo = '/api/driver/update/profile';
   static const String vehicleBrandList =
@@ -64,6 +65,10 @@ class AppConstants {
   static const String channelList = '/api/driver/chat/channel-list';
   static const String conversationList = '/api/driver/chat/conversation';
   static const String sendMessage = '/api/driver/chat/send-message';
+  static const String requestCustomerPhone = '/api/driver/chat/request-phone';
+  static const String respondCustomerPhone = '/api/driver/chat/respond-phone';
+  static const String chatPhoneStatus =
+      '/api/driver/chat/phone-status?channel_id=';
   static const String notificationList =
       '/api/driver/notification-list?limit=10&offset=';
   static const String arrivalPickupPoint = '/api/driver/ride/arrival-time';

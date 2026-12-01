@@ -121,6 +121,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 fontSize: Dimensions.fontSizeLarge,
                               ),
                             ),
+                            if (profileController.profileTypeIndex != 2 &&
+                                (profileController.profileInfo?.isVerified ??
+                                    false)) ...[
+                              const SizedBox(width: 6),
+                              Icon(Icons.verified,
+                                  color: Theme.of(context).primaryColor,
+                                  size: 20),
+                            ],
                             if (profileController.profileTypeIndex != 1)
                               const SizedBox(
                                   width: Dimensions.paddingSizeSmall),
@@ -225,6 +233,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         .profileInfo?.identificationNumber ??
                                     '',
                               ),
+                              if (profileController
+                                          .profileInfo?.identityExpireDate !=
+                                      null &&
+                                  profileController.profileInfo!
+                                      .identityExpireDate!.isNotEmpty)
+                                ProfileItemWidget(
+                                  title: 'identity_expire_date',
+                                  value: profileController
+                                      .profileInfo!.identityExpireDate!,
+                                ),
+                              ProfileItemWidget(
+                                title: 'verification_status',
+                                value: (profileController
+                                            .profileInfo?.isVerified ??
+                                        false)
+                                    ? 'verified'.tr
+                                    : 'not_verified'.tr,
+                              ),
                             ]),
                           )
                         : profileController.profileTypeIndex == 2
@@ -276,6 +302,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                 ?.vehicle?.fuelType ??
                                             '',
                                       ),
+                                      if (profileController
+                                              .profileInfo?.vehicle?.hasAc !=
+                                          null)
+                                        ProfileItemWidget(
+                                          title: 'has_ac',
+                                          value: profileController.profileInfo!
+                                                  .vehicle!.hasAc!
+                                              ? 'yes'.tr
+                                              : 'no'.tr,
+                                        ),
+                                      if (profileController.profileInfo
+                                              ?.vehicle?.bagCapacity !=
+                                          null)
+                                        ProfileItemWidget(
+                                          title: 'bag_capacity',
+                                          value: profileController.profileInfo!
+                                              .vehicle!.bagCapacity!
+                                              .toString(),
+                                        ),
                                     ]),
                                   )
                                 : Padding(

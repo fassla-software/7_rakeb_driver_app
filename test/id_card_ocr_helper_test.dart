@@ -1,0 +1,33 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ride_sharing_user_app/helper/id_card_ocr_helper.dart';
+
+void main() {
+  group('IdCardOcrHelper', () {
+    test('normalizes Arabic-Indic digits and extracts 14-digit Egyptian ID', () {
+      const sampleFront = '''
+        جمهورية مصر العربية
+        بطاقة تحقيق الشخصية
+        الرقم القومي
+        ٢٩٨٠١٠١١٢٣٤٥٦٧
+      ''';
+      final normalized = IdCardOcrHelper.normalizeDigits(sampleFront);
+      expect(IdCardOcrHelper.extractNationalId(normalized), '29801011234567');
+    });
+
+    test('extracts latest expiry date from Arabic-Indic back of ID', () {
+      const sampleBack = '''
+        صدرت في ٢٠٢٢/٠٥/١٤
+        البطاقة سارية حتى ٢٠٢٩/٠٥/١٤
+      ''';
+      final normalized = IdCardOcrHelper.normalizeDigits(sampleBack);
+      final expiry = IdCardOcrHelper.extractExpiryDate(normalized);
+      expect(expiry, DateTime(2029, 5, 14));
+    });
+
+    test('extracts expiry date in DD/MM/YYYY format', () {
+      const sample = 'Issue: 10-01-2020  Expiry: 09/01/2027';
+      final expiry = IdCardOcrHelper.extractExpiryDate(sample);
+      expect(expiry, DateTime(2027, 1, 9));
+    });
+  });
+}

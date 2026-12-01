@@ -2,15 +2,76 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:ride_sharing_user_app/common_widgets/button_widget.dart';
 import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
+import 'package:ride_sharing_user_app/features/auth/widgets/registration_draft_auto_save_mixin.dart';
 import 'package:ride_sharing_user_app/features/auth/screens/additional_sign_up_screen_1.dart';
-import 'package:ride_sharing_user_app/features/auth/widgets/signup_appbar_widget.dart';
+import 'package:ride_sharing_user_app/features/auth/screens/additional_sign_up_screen_2.dart';
+import 'package:ride_sharing_user_app/features/auth/screens/additional_sign_up_vehicle_screen.dart';
+import 'package:ride_sharing_user_app/features/auth/screens/additional_sign_up_verification_screen.dart';
 import 'package:ride_sharing_user_app/helper/display_helper.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
 import 'package:ride_sharing_user_app/util/styles.dart';
 
-class SignUpScreen extends StatelessWidget {
+class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
+
+  @override
+  State<SignUpScreen> createState() => _SignUpScreenState();
+}
+
+class _SignUpScreenState extends State<SignUpScreen>
+    with RegistrationDraftAutoSaveMixin {
+
+  @override
+  int get registrationStep => 1;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkDraft());
+  }
+
+  Future<void> _checkDraft() async {
+    final authController = Get.find<AuthController>();
+    final hasDraft = await authController.hasRegistrationDraft();
+    if (hasDraft && mounted) {
+      Get.dialog(
+        AlertDialog(
+          title: Text('resume_draft_title'.tr, style: textBold),
+          content: Text('resume_draft_message'.tr, style: textRegular),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await authController.clearRegistrationDraft();
+                Get.back();
+              },
+              child: Text('start_fresh'.tr),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final step = await authController.loadRegistrationDraft();
+                Get.back();
+                if (step >= 2) {
+                  Get.to(() => const AdditionalSignUpScreen1());
+                }
+                if (step >= 3) {
+                  Get.to(() => const AdditionalSignUpScreen2());
+                }
+                if (step >= 4) {
+                  Get.to(() => const AdditionalSignUpVehicleScreen());
+                }
+                if (step >= 5) {
+                  Get.to(() => const AdditionalSignUpVerificationScreen());
+                }
+              },
+              child: Text('resume_draft'.tr),
+            ),
+          ],
+        ),
+        barrierDismissible: false,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +110,7 @@ class SignUpScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            '1_of_3'.tr,
+                            '1_of_5'.tr,
                             style: textRegular.copyWith(
                               color: Colors.white,
                               fontSize: Dimensions.fontSizeExtraSmall,

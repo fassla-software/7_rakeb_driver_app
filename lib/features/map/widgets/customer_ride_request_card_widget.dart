@@ -20,6 +20,7 @@ import 'package:ride_sharing_user_app/features/map/widgets/customer_info_widget.
 import 'package:ride_sharing_user_app/features/map/widgets/route_widget.dart';
 import 'package:ride_sharing_user_app/features/ride/controllers/ride_controller.dart';
 import 'package:ride_sharing_user_app/features/ride/domain/models/trip_details_model.dart';
+import 'package:ride_sharing_user_app/features/ride/widgets/trip_extra_badges_widget.dart';
 import 'package:ride_sharing_user_app/features/splash/controllers/splash_controller.dart';
 import 'package:ride_sharing_user_app/features/trip/screens/payment_received_screen.dart';
 import 'package:ride_sharing_user_app/features/trip/screens/review_this_customer_screen.dart';
@@ -144,6 +145,7 @@ class CustomerRideRequestCardWidget extends StatelessWidget {
                             ),
                           ]),
                     ),
+                    TripExtraBadgesWidget(tripDetail: rideRequest),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -409,19 +411,25 @@ class CustomerRideRequestCardWidget extends StatelessWidget {
                                           width: Dimensions.paddingSizeLarge),
                                       GetBuilder<ScheduleController>(
                                           builder: (controller) {
-                                        return Expanded(
-                                            child:
-                                                Get.find<ScheduleController>()
-                                                            .loadingTripId ==
-                                                        rideRequest.id!
-                                                    ? Center(
-                                                        child: SpinKitCircle(
-                                                            color: Theme.of(
-                                                                    context)
-                                                                .primaryColor,
-                                                            size: 40.0),
-                                                      )
-                                                    : ButtonWidget(
+                                        return GetBuilder<RideController>(
+                                            builder: (rideController) {
+                                          final bool isAccepting =
+                                              controller.loadingTripId ==
+                                                      rideRequest.id! ||
+                                                  (rideController.accepting &&
+                                                      rideController
+                                                              .onPressedTripId ==
+                                                          rideRequest.id!);
+                                          return Expanded(
+                                              child: isAccepting
+                                                  ? Center(
+                                                      child: SpinKitCircle(
+                                                          color:
+                                                              Theme.of(context)
+                                                                  .primaryColor,
+                                                          size: 40.0),
+                                                    )
+                                                  : ButtonWidget(
                                                         buttonText: 'accept'.tr,
                                                         radius: Dimensions
                                                             .paddingSizeSmall,
@@ -475,6 +483,10 @@ class CustomerRideRequestCardWidget extends StatelessWidget {
                                                                       });
                                                                     } else {
                                                                       Get.find<
+                                                                              RiderMapController>()
+                                                                          .setRideCurrentState(
+                                                                              RideState.accepted);
+                                                                      Get.find<
                                                                               RideController>()
                                                                           .getRideDetails(rideRequest
                                                                               .id!)
@@ -482,8 +494,6 @@ class CustomerRideRequestCardWidget extends StatelessWidget {
                                                                               (value) async {
                                                                         if (value.statusCode ==
                                                                             200) {
-                                                                          Get.find<RiderMapController>()
-                                                                              .setRideCurrentState(RideState.accepted);
                                                                           Get.find<RideController>().updateRoute(
                                                                               false,
                                                                               notify: true);
@@ -521,6 +531,7 @@ class CustomerRideRequestCardWidget extends StatelessWidget {
                                                                 });
                                                         },
                                                       ));
+                                        });
                                       }),
                                     ]),
                             );
@@ -624,6 +635,7 @@ class CustomerRideRequestCardWidget extends StatelessWidget {
                           ),
                         ]),
                   ),
+                  TripExtraBadgesWidget(tripDetail: rideRequest),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -733,16 +745,23 @@ class CustomerRideRequestCardWidget extends StatelessWidget {
                                   width: Dimensions.paddingSizeLarge),
                               GetBuilder<ScheduleController>(
                                   builder: (controller) {
-                                return Expanded(
-                                    child: controller.loadingTripId ==
-                                            rideRequest.id!
-                                        ? Center(
-                                            child: SpinKitCircle(
-                                                color: Theme.of(context)
-                                                    .primaryColor,
-                                                size: 40.0),
-                                          )
-                                        : ButtonWidget(
+                                return GetBuilder<RideController>(
+                                    builder: (rideController) {
+                                  final bool isAccepting =
+                                      controller.loadingTripId ==
+                                              rideRequest.id! ||
+                                          (rideController.accepting &&
+                                              rideController.onPressedTripId ==
+                                                  rideRequest.id!);
+                                  return Expanded(
+                                      child: isAccepting
+                                          ? Center(
+                                              child: SpinKitCircle(
+                                                  color: Theme.of(context)
+                                                      .primaryColor,
+                                                  size: 40.0),
+                                            )
+                                          : ButtonWidget(
                                             buttonText: 'accept'.tr,
                                             radius: Dimensions.paddingSizeSmall,
                                             onPressed: () async {
@@ -796,6 +815,11 @@ class CustomerRideRequestCardWidget extends StatelessWidget {
                                                           });
                                                         } else {
                                                           Get.find<
+                                                                  RiderMapController>()
+                                                              .setRideCurrentState(
+                                                                  RideState
+                                                                      .accepted);
+                                                          Get.find<
                                                                   RideController>()
                                                               .getRideDetails(
                                                                   rideRequest
@@ -805,11 +829,6 @@ class CustomerRideRequestCardWidget extends StatelessWidget {
                                                             if (value
                                                                     .statusCode ==
                                                                 200) {
-                                                              Get.find<
-                                                                      RiderMapController>()
-                                                                  .setRideCurrentState(
-                                                                      RideState
-                                                                          .accepted);
                                                               Get.find<
                                                                       RideController>()
                                                                   .updateRoute(
@@ -852,6 +871,7 @@ class CustomerRideRequestCardWidget extends StatelessWidget {
                                                     });
                                             },
                                           ));
+                                });
                               }),
                             ]),
                     );

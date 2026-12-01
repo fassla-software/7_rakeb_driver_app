@@ -2,7 +2,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:ride_sharing_user_app/features/location/domain/services/location_service_interface.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
 import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
@@ -27,18 +28,18 @@ class LocationController extends GetxController implements GetxService {
       headingAccuracy: 1);
   String _address = '';
   bool _isLoading = false;
-  GoogleMapController? _mapController;
+  MapController? _mapController;
   bool get isLoading => _isLoading;
   Position get position => _position;
   String get address => _address;
-  GoogleMapController get mapController => _mapController!;
+  MapController get mapController => _mapController!;
   LatLng _initialPosition = const LatLng(23.83721, 90.363715);
   LatLng get initialPosition => _initialPosition;
 
   StreamSubscription? _locationSubscription;
   Future<Position> getCurrentLocation(
       {bool isAnimate = true,
-      GoogleMapController? mapController,
+      MapController? mapController,
       bool callZone = true}) async {
     bool isSuccess = await checkPermission(() {});
     if (isSuccess) {
@@ -73,13 +74,8 @@ class LocationController extends GetxController implements GetxService {
             Geolocator.getPositionStream().listen((newLocalData) async {
           if (mapController != null) {
             try {
-              await mapController.moveCamera(CameraUpdate.newCameraPosition(
-                  CameraPosition(
-                      bearing: 192.8334901395799,
-                      target:
-                          LatLng(newLocalData.latitude, newLocalData.longitude),
-                      tilt: 0,
-                      zoom: 16)));
+              mapController.move(
+                  LatLng(newLocalData.latitude, newLocalData.longitude), 16);
             } catch (e) {
               debugPrint('Error moving camera in stream: $e');
             }
@@ -89,8 +85,7 @@ class LocationController extends GetxController implements GetxService {
         });
         if (isAnimate) {
           try {
-            await _mapController?.moveCamera(CameraUpdate.newCameraPosition(
-                CameraPosition(target: _initialPosition, zoom: 16)));
+            _mapController?.move(_initialPosition, 16);
           } catch (e) {
             debugPrint('Error moving camera animate: $e');
           }

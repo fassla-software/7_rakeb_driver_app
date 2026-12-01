@@ -57,13 +57,37 @@ class ProfileService implements ProfileServiceInterface {
       String identityNumber,
       XFile? profile,
       List<MultipartBody>? identityImage,
-      List<String> services) {
-    return profileRepositoryInterface.updateProfileInfo(firstName, lastname,
-        email, identityType, identityNumber, profile, identityImage, services);
+      List<String> services,
+      {String? identityExpireDate,
+      XFile? criminalRecord,
+      XFile? drugTest}) {
+    return profileRepositoryInterface.updateProfileInfo(
+        firstName,
+        lastname,
+        email,
+        identityType,
+        identityNumber,
+        profile,
+        identityImage,
+        services,
+        identityExpireDate: identityExpireDate,
+        criminalRecord: criminalRecord,
+        drugTest: drugTest);
   }
 
   @override
   Future getProfileLevelInfo() {
     return profileRepositoryInterface.getProfileLevelInfo();
+  }
+
+  @override
+  Future setDestinationMode(
+      {required bool enabled, double? lat, double? lng, String? address}) {
+    return profileRepositoryInterface.setDestinationMode(
+      enabled: enabled,
+      lat: lat,
+      lng: lng,
+      address: address,
+    );
   }
 }

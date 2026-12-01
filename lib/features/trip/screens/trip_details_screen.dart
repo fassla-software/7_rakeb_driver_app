@@ -18,6 +18,7 @@ import 'package:ride_sharing_user_app/util/images.dart';
 import 'package:ride_sharing_user_app/util/styles.dart';
 import 'package:ride_sharing_user_app/features/map/widgets/route_widget.dart';
 import 'package:ride_sharing_user_app/features/ride/controllers/ride_controller.dart';
+import 'package:ride_sharing_user_app/features/ride/widgets/trip_extra_badges_widget.dart';
 import 'package:ride_sharing_user_app/features/trip/screens/payment_received_screen.dart';
 import 'package:ride_sharing_user_app/features/trip/widgets/sub_total_header.dart';
 import 'package:ride_sharing_user_app/common_widgets/app_bar_widget.dart';
@@ -87,6 +88,12 @@ class _TripDetailsState extends State<TripDetails> {
                           paymentStatus:
                               rideController.tripDetail!.paymentStatus,
                           type: rideController.tripDetail!.type,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: Dimensions.paddingSizeDefault),
+                          child: TripExtraBadgesWidget(
+                              tripDetail: rideController.tripDetail!),
                         ),
                         Padding(
                           padding: const EdgeInsets.symmetric(

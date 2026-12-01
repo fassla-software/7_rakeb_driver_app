@@ -15,6 +15,7 @@ import 'package:ride_sharing_user_app/common_widgets/app_bar_widget.dart';
 import 'package:ride_sharing_user_app/common_widgets/no_data_widget.dart';
 import 'package:ride_sharing_user_app/common_widgets/paginated_list_view_widget.dart';
 import 'package:audio_waveforms/audio_waveforms.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:math' as math;
 
 class MessageScreen extends StatefulWidget {
@@ -38,6 +39,7 @@ class _MessageScreenState extends State<MessageScreen> {
   void initState() {
     Get.find<ChatController>().findChannelRideStatus(widget.channelId);
     Get.find<ChatController>().getConversation(widget.channelId, 1);
+    Get.find<ChatController>().getPhoneStatus(widget.channelId);
     Get.find<ChatController>().subscribeMessageChannel(widget.tripId);
     super.initState();
   }
@@ -51,6 +53,151 @@ class _MessageScreenState extends State<MessageScreen> {
             AppBarWidget(
                 title: '${'chat_with'.tr} ${widget.userName}',
                 regularAppbar: true),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                  horizontal: Dimensions.paddingSizeDefault, vertical: 8),
+              color: Theme.of(context).primaryColor.withOpacity(0.06),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Icon(
+                          messageController.isCustomerPhoneRequestPending
+                              ? Icons.phone_in_talk
+                              : messageController.phoneRequestStatus == 'approved'
+                                  ? Icons.call
+                                  : messageController.phoneRequestStatus ==
+                                          'pending'
+                                      ? Icons.hourglass_top
+                                      : messageController.phoneRequestStatus ==
+                                              'rejected'
+                                          ? Icons.block
+                                          : Icons.phone_outlined,
+                          size: 18,
+                          color: messageController.phoneRequestStatus == 'rejected'
+                              ? Theme.of(context).colorScheme.error
+                              : Theme.of(context).primaryColor,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            messageController.isCustomerPhoneRequestPending
+                                ? 'customer_requested_your_phone'.tr
+                                : messageController.phoneRequestStatus == 'approved'
+                                    ? (messageController.customerPhone ?? '')
+                                    : messageController.phoneRequestStatus ==
+                                            'pending'
+                                        ? 'phone_request_pending'.tr
+                                        : messageController.phoneRequestStatus ==
+                                                'rejected'
+                                            ? 'phone_request_rejected'.tr
+                                            : 'customer_phone_number'.tr,
+                            overflow: TextOverflow.ellipsis,
+                            style: textMedium.copyWith(
+                              fontSize: Dimensions.fontSizeSmall,
+                              color: messageController.phoneRequestStatus ==
+                                      'rejected'
+                                  ? Theme.of(context).colorScheme.error
+                                  : Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium!
+                                      .color,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (messageController.phoneRequestLoading)
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else if (messageController.isCustomerPhoneRequestPending)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            minimumSize: Size.zero,
+                          ),
+                          onPressed: () => messageController
+                              .respondToPhoneRequest(widget.channelId, 'approved'),
+                          child: Text('approve'.tr,
+                              style: textMedium.copyWith(
+                                  fontSize: Dimensions.fontSizeExtraSmall,
+                                  color: Colors.white)),
+                        ),
+                        const SizedBox(width: 6),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor:
+                                Theme.of(context).colorScheme.error,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            minimumSize: Size.zero,
+                          ),
+                          onPressed: () => messageController
+                              .respondToPhoneRequest(widget.channelId, 'rejected'),
+                          child: Text('reject'.tr,
+                              style: textMedium.copyWith(
+                                  fontSize: Dimensions.fontSizeExtraSmall,
+                                  color: Colors.white)),
+                        ),
+                      ],
+                    )
+                  else if (messageController.phoneRequestStatus == 'approved' &&
+                      (messageController.customerPhone?.isNotEmpty ?? false))
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        minimumSize: Size.zero,
+                      ),
+                      icon: const Icon(Icons.call, size: 16),
+                      label: Text('call_now'.tr,
+                          style: textMedium.copyWith(
+                              fontSize: Dimensions.fontSizeExtraSmall,
+                              color: Colors.white)),
+                      onPressed: () async {
+                        final uri = Uri.parse(
+                            'tel:${messageController.customerPhone}');
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(uri);
+                        }
+                      },
+                    )
+                  else if (messageController.phoneRequestStatus == 'none' ||
+                      messageController.phoneRequestStatus.isEmpty)
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Theme.of(context).primaryColor,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        minimumSize: Size.zero,
+                      ),
+                      onPressed: () => messageController
+                          .requestCustomerPhone(widget.channelId),
+                      child: Text('request_phone'.tr,
+                          style: textMedium.copyWith(
+                              fontSize: Dimensions.fontSizeExtraSmall,
+                              color: Colors.white)),
+                    ),
+                ],
+              ),
+            ),
 
             (messageController.messageModel != null &&
                     messageController.messageModel!.data != null)

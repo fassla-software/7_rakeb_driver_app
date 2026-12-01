@@ -10,4 +10,7 @@ abstract class ChatRepositoryInterface implements RepositoryInterface {
   Future<Response> findChannelRideStatus(String channelId);
   Future<Response> sendMessage(String message, String channelID, String tripId,
       List<MultipartBody> file, PlatformFile? platformFile);
+  Future<Response> requestPhone(String channelId);
+  Future<Response> respondPhone(String channelId, String action);
+  Future<Response> getPhoneStatus(String channelId);
 }

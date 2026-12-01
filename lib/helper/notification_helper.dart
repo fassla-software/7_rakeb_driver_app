@@ -253,8 +253,21 @@ class NotificationHelper {
             stopRideRequestSound();
             Get.offAll(() => const DashboardScreen());
           } else if (message.data['action'] == 'identity_image_approved' ||
-              message.data['action'] == 'identity_image_rejected') {
+              message.data['action'] == 'identity_image_rejected' ||
+              message.data['action'] == 'driver_verification_approved' ||
+              message.data['action'] == 'driver_verification_rejected') {
             Get.find<ProfileController>().getProfileInfo();
+          } else if (message.data['action'] == 'phone_request_approved' ||
+              message.data['action'] == 'phone_request_rejected' ||
+              message.data['action'] == 'phone_request_arrived') {
+            if (Get.isRegistered<ChatController>()) {
+              final chatCtrl = Get.find<ChatController>();
+              final channelId = message.data['type']?.toString() ??
+                  chatCtrl.activeChannelId;
+              if (channelId != null && channelId.isNotEmpty) {
+                chatCtrl.getPhoneStatus(channelId);
+              }
+            }
           } else if (message.data['action'] == 'level_completed') {
             Get.find<ProfileController>().getProfileLevelInfo();
             showDialog(
@@ -318,8 +331,21 @@ class NotificationHelper {
           } else if (message.data['action'] == "bid_rejected") {
             Get.offAll(() => const DashboardScreen());
           } else if (message.data['action'] == 'identity_image_approved' ||
-              message.data['action'] == 'identity_image_rejected') {
+              message.data['action'] == 'identity_image_rejected' ||
+              message.data['action'] == 'driver_verification_approved' ||
+              message.data['action'] == 'driver_verification_rejected') {
             Get.find<ProfileController>().getProfileInfo();
+          } else if (message.data['action'] == 'phone_request_approved' ||
+              message.data['action'] == 'phone_request_rejected' ||
+              message.data['action'] == 'phone_request_arrived') {
+            if (Get.isRegistered<ChatController>()) {
+              final chatCtrl = Get.find<ChatController>();
+              final channelId = message.data['type']?.toString() ??
+                  chatCtrl.activeChannelId;
+              if (channelId != null && channelId.isNotEmpty) {
+                chatCtrl.getPhoneStatus(channelId);
+              }
+            }
           } else if (message.data['action'] == 'level_completed') {
             Get.find<ProfileController>().getProfileLevelInfo();
             showDialog(
@@ -607,7 +633,9 @@ class NotificationHelper {
     } else if (data['action'] == "review_submit") {
       _toRoute(formSplash, const ReviewScreen());
     } else if (data['action'] == 'identity_image_approved' ||
-        data['action'] == 'identity_image_rejected') {
+        data['action'] == 'identity_image_rejected' ||
+        data['action'] == 'driver_verification_approved' ||
+        data['action'] == 'driver_verification_rejected') {
       Get.find<ProfileController>().getProfileInfo().then((value) {
         _toRoute(
             formSplash,

@@ -1,16 +1,15 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:ride_sharing_user_app/common_widgets/app_bar_widget.dart';
 import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
 import 'package:ride_sharing_user_app/features/map/controllers/map_controller.dart';
 import 'package:ride_sharing_user_app/features/map/widgets/custom_icon_card_widget.dart';
 import 'package:ride_sharing_user_app/features/out_of_zone/controllers/out_of_zone_controller.dart';
-import 'package:ride_sharing_user_app/theme/theme_controller.dart';
 import 'package:ride_sharing_user_app/util/app_constants.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
 
@@ -22,103 +21,103 @@ class OutOfZoneMapScreen extends StatefulWidget {
 }
 
 class _OutOfZoneMapScreenState extends State<OutOfZoneMapScreen> {
-  GoogleMapController? _mapController;
+  final MapController _mapController = MapController();
   Timer? _timer;
-  Set<Polygon> _polygons = {};
-  Set<Polyline> _polyLine = {};
+  List<Polygon> _polygons = [];
+  List<Polyline> _polyLine = [];
   List<LatLng> polygonLatLongs = [];
-  Set<Marker> _markers = {};
-  ByteData? byteData;
+  List<Marker> _markers = [];
   Position? location;
 
   Future _loadData() async {
     polygonLatLongs = [];
-    AssetBundle assetBundle = DefaultAssetBundle.of(context);
 
-    await Future.forEach(Get.find<OutOfZoneController>().nearestZone, (v) {
+    for (final v in Get.find<OutOfZoneController>().nearestZone) {
       polygonLatLongs.add(LatLng(v.latitude, v.longitude));
-    });
+    }
 
-    _polygons.add(Polygon(
-      polygonId: const PolygonId("0"),
-      points: polygonLatLongs,
-      fillColor: Colors.green.withOpacity(0.15),
-      strokeColor: Colors.green,
-      strokeWidth: 0,
-    ));
+    _polygons = [
+      Polygon(
+        points: polygonLatLongs,
+        color: Colors.green.withValues(alpha: 0.15),
+        borderColor: Colors.green,
+        borderStrokeWidth: 2,
+      ),
+    ];
 
-    _polyLine.add(Polyline(
-        polylineId: const PolylineId('id'),
+    _polyLine = [
+      Polyline(
         points: polygonLatLongs,
         color: Colors.green,
-        width: 2,
-        patterns: [
-          PatternItem.dash(10),
-          PatternItem.gap(8),
-        ]));
+        strokeWidth: 2,
+      ),
+    ];
 
     location = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high);
 
-    byteData = await assetBundle.load(Images.carTop);
-    _markers.add(Marker(
-        markerId: const MarkerId('marker id'),
-        position: LatLng(location!.latitude, location!.longitude),
-        icon:
-            BitmapDescriptor.bytes(byteData!.buffer.asUint8List(), width: 70)));
+    _markers = [
+      Marker(
+        key: const Key('marker id'),
+        point: LatLng(location!.latitude, location!.longitude),
+        width: 35,
+        height: 35,
+        child: Image.asset(Images.carTop),
+      ),
+    ];
 
     _timer = Timer.periodic(const Duration(seconds: 10), (_) async {
-      _markers = {};
       location = await Geolocator.getCurrentPosition(
         timeLimit: const Duration(seconds: 1),
         desiredAccuracy: LocationAccuracy.high,
       );
 
-      _markers.add(Marker(
-          markerId: const MarkerId('marker id'),
-          position: LatLng(location!.latitude, location!.longitude),
-          icon: BitmapDescriptor.bytes(byteData!.buffer.asUint8List(),
-              width: 70)));
+      _markers = [
+        Marker(
+          key: const Key('marker id'),
+          point: LatLng(location!.latitude, location!.longitude),
+          width: 35,
+          height: 35,
+          child: Image.asset(Images.carTop),
+        ),
+      ];
 
-      if (!(Get.find<OutOfZoneController>().nearestZone[0].latitude ==
-          polygonLatLongs[0].latitude)) {
-        _polygons = {};
-        _polyLine = {};
+      if (Get.find<OutOfZoneController>().nearestZone.isNotEmpty &&
+          polygonLatLongs.isNotEmpty &&
+          !(Get.find<OutOfZoneController>().nearestZone[0].latitude ==
+              polygonLatLongs[0].latitude)) {
         polygonLatLongs = [];
-        Get.find<OutOfZoneController>().nearestZone.forEach((v) {
+        for (final v in Get.find<OutOfZoneController>().nearestZone) {
           polygonLatLongs.add(LatLng(v.latitude, v.longitude));
-        });
-        _polygons.add(
+        }
+        _polygons = [
           Polygon(
-            polygonId: const PolygonId("polyGoneId"),
             points: polygonLatLongs,
-            fillColor: Colors.green.withOpacity(0.15),
-            strokeColor: Colors.green,
-            strokeWidth: 0,
+            color: Colors.green.withValues(alpha: 0.15),
+            borderColor: Colors.green,
+            borderStrokeWidth: 2,
           ),
-        );
-        _polyLine.add(
+        ];
+        _polyLine = [
           Polyline(
-              polylineId: const PolylineId('polyLineId'),
-              points: polygonLatLongs,
-              color: Colors.green,
-              width: 2,
-              patterns: [
-                PatternItem.dash(10),
-                PatternItem.gap(8),
-              ]),
-        );
+            points: polygonLatLongs,
+            color: Colors.green,
+            strokeWidth: 2,
+          ),
+        ];
 
         _setMapBounds();
       }
 
-      setState(() {});
+      if (mounted) {
+        setState(() {});
+      }
     });
   }
 
   @override
   void dispose() {
-    _mapController?.dispose();
+    _mapController.dispose();
     _timer?.cancel();
     super.dispose();
   }
@@ -130,32 +129,30 @@ class _OutOfZoneMapScreenState extends State<OutOfZoneMapScreen> {
           title: 'your_location'.tr, showBackButton: true, regularAppbar: true),
       body: GetBuilder<RiderMapController>(builder: (riderMapController) {
         return Stack(children: [
-          GoogleMap(
-            style: Get.isDarkMode
-                ? Get.find<ThemeController>().darkMap
-                : Get.find<ThemeController>().lightMap,
-            initialCameraPosition: CameraPosition(
-              target: Get.find<LocationController>().initialPosition,
-              zoom: 16,
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: Get.find<LocationController>().initialPosition,
+              initialZoom: 16,
+              minZoom: 0,
+              maxZoom: AppConstants.mapZoom,
+              onMapReady: () async {
+                await _loadData();
+                _setMapBounds();
+                if (mounted) {
+                  setState(() {});
+                }
+              },
             ),
-            onMapCreated: (GoogleMapController controller) async {
-              _mapController = controller;
-              await _loadData();
-
-              _setMapBounds();
-              setState(() {});
-            },
-            minMaxZoomPreference:
-                const MinMaxZoomPreference(0, AppConstants.mapZoom),
-            zoomControlsEnabled: false,
-            compassEnabled: false,
-            polygons: _polygons,
-            markers: _markers,
-            polylines: _polyLine,
-            trafficEnabled: riderMapController.isTrafficEnable,
-            indoorViewEnabled: true,
-            mapToolbarEnabled: true,
-            myLocationButtonEnabled: true,
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.rakebdriver.hwilo',
+              ),
+              PolygonLayer(polygons: _polygons),
+              PolylineLayer(polylines: _polyLine),
+              MarkerLayer(markers: _markers),
+            ],
           ),
           Positioned(
               bottom: Get.width * 0.2,
@@ -191,16 +188,12 @@ class _OutOfZoneMapScreenState extends State<OutOfZoneMapScreen> {
                     icon: Images.currentLocation,
                     onTap: () async {
                       try {
-                        _mapController
-                            ?.moveCamera(
-                                CameraUpdate.newCameraPosition(CameraPosition(
-                          target:
-                              LatLng(location!.latitude, location!.longitude),
-                          zoom: 12,
-                        )))
-                            .catchError((e) {
-                          debugPrint('Error moving camera: $e');
-                        });
+                        if (location != null) {
+                          _mapController.move(
+                            LatLng(location!.latitude, location!.longitude),
+                            12,
+                          );
+                        }
                       } catch (e) {
                         debugPrint('Error moving camera: $e');
                       }
@@ -213,96 +206,14 @@ class _OutOfZoneMapScreenState extends State<OutOfZoneMapScreen> {
     );
   }
 
-  void _setMapBounds() async {
-    LatLngBounds bounds = _getPolygonAndPointBounds(
-        LatLng(location!.latitude, location!.longitude), polygonLatLongs);
-    LatLng centerBounds = LatLng(
-      (bounds.northeast.latitude + bounds.southwest.latitude) / 2,
-      (bounds.northeast.longitude + bounds.southwest.longitude) / 2,
-    );
-    zoomToFit(_mapController, bounds, centerBounds, 0);
-  }
-
-  Future<void> zoomToFit(GoogleMapController? controller, LatLngBounds? bounds,
-      LatLng centerBounds, double bearing,
-      {double padding = 0.2}) async {
-    bool keepZoomingOut = true;
-    int iterations = 0;
-    const int maxIterations = 40;
-    while (keepZoomingOut && iterations < maxIterations) {
-      iterations++;
-      try {
-        final LatLngBounds screenBounds = await controller!.getVisibleRegion();
-        if (fits(bounds!, screenBounds)) {
-          keepZoomingOut = false;
-          final double zoomLevel = await controller.getZoomLevel() - padding;
-          try {
-            await controller
-                .moveCamera(CameraUpdate.newCameraPosition(CameraPosition(
-              target: centerBounds,
-              zoom: zoomLevel,
-              bearing: bearing,
-            )));
-          } catch (e) {
-            debugPrint('Error moving camera: $e');
-          }
-          break;
-        } else {
-          // Zooming out by 0.1 zoom level per iteration
-          final double zoomLevel = await controller.getZoomLevel() - 0.1;
-          if (zoomLevel <= 0) {
-            break;
-          }
-          try {
-            await controller
-                .moveCamera(CameraUpdate.newCameraPosition(CameraPosition(
-              target: centerBounds,
-              zoom: zoomLevel,
-            )));
-          } catch (e) {
-            debugPrint('Error moving camera: $e');
-            break; // Break if moving camera fails to prevent infinite loop
-          }
-        }
-      } catch (e) {
-        debugPrint('Error in zoomToFit region fetch or logic: $e');
-        break;
-      }
-    }
-  }
-
-  bool fits(LatLngBounds fitBounds, LatLngBounds screenBounds) {
-    final bool northEastLatitudeCheck =
-        screenBounds.northeast.latitude >= fitBounds.northeast.latitude;
-    final bool northEastLongitudeCheck =
-        screenBounds.northeast.longitude >= fitBounds.northeast.longitude;
-
-    final bool southWestLatitudeCheck =
-        screenBounds.southwest.latitude <= fitBounds.southwest.latitude;
-    final bool southWestLongitudeCheck =
-        screenBounds.southwest.longitude <= fitBounds.southwest.longitude;
-
-    return northEastLatitudeCheck &&
-        northEastLongitudeCheck &&
-        southWestLatitudeCheck &&
-        southWestLongitudeCheck;
-  }
-
-  LatLngBounds _getPolygonAndPointBounds(LatLng point, List<LatLng> polygon) {
-    double minLat = point.latitude;
-    double minLng = point.longitude;
-    double maxLat = point.latitude;
-    double maxLng = point.longitude;
-
-    for (LatLng coord in polygon) {
-      if (coord.latitude < minLat) minLat = coord.latitude;
-      if (coord.latitude > maxLat) maxLat = coord.latitude;
-      if (coord.longitude < minLng) minLng = coord.longitude;
-      if (coord.longitude > maxLng) maxLng = coord.longitude;
-    }
-    return LatLngBounds(
-      southwest: LatLng(minLat, minLng),
-      northeast: LatLng(maxLat, maxLng),
+  void _setMapBounds() {
+    if (location == null || polygonLatLongs.isEmpty) return;
+    final bounds = LatLngBounds.fromPoints([
+      LatLng(location!.latitude, location!.longitude),
+      ...polygonLatLongs,
+    ]);
+    _mapController.fitCamera(
+      CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(40)),
     );
   }
 }

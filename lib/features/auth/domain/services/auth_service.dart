@@ -87,11 +87,17 @@ class AuthService implements AuthServiceInterface {
   Future registration(
       {required SignUpBody signUpBody,
       XFile? profileImage,
-      List<MultipartBody>? identityImage}) {
+      List<MultipartBody>? identityImage,
+      XFile? criminalRecord,
+      XFile? drugTest,
+      List<MultipartDocument>? vehicleDocuments}) {
     return authRepositoryInterface.registration(
         signUpBody: signUpBody,
         profileImage: profileImage,
-        identityImage: identityImage);
+        identityImage: identityImage,
+        criminalRecord: criminalRecord,
+        drugTest: drugTest,
+        vehicleDocuments: vehicleDocuments);
   }
 
   @override

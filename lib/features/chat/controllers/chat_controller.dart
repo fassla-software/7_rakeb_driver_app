@@ -13,6 +13,7 @@ import 'package:ride_sharing_user_app/features/chat/screens/message_screen.dart'
 import 'package:ride_sharing_user_app/features/chat/domain/models/channel_model.dart';
 import 'package:ride_sharing_user_app/features/chat/domain/models/message_model.dart';
 import 'package:ride_sharing_user_app/common_widgets/snackbar_widget.dart';
+import 'package:ride_sharing_user_app/helper/display_helper.dart';
 import 'package:ride_sharing_user_app/features/splash/controllers/splash_controller.dart';
 import 'package:ride_sharing_user_app/helper/pusher_helper.dart';
 import 'package:path/path.dart' as path;
@@ -85,6 +86,71 @@ class ChatController extends GetxController implements GetxService {
   final GlobalKey<FormState> conversationKey = GlobalKey<FormState>();
   bool _isPickedImage = false;
   bool get isPickedImage => _isPickedImage;
+
+  String phoneRequestStatus = 'none';
+  String? phoneRequestedBy;
+  String? customerPhone;
+  String? activeChannelId;
+  bool phoneRequestLoading = false;
+
+  bool get isCustomerPhoneRequestPending =>
+      phoneRequestStatus == 'pending' &&
+      phoneRequestedBy != null &&
+      phoneRequestedBy != 'driver';
+
+  Future<void> getPhoneStatus(String channelId) async {
+    activeChannelId = channelId;
+    final Response? response =
+        await chatServiceInterface.getPhoneStatus(channelId);
+    if (response != null && response.statusCode == 200 && response.body is Map) {
+      final data = response.body['data'] is Map
+          ? response.body['data']
+          : response.body;
+      phoneRequestStatus =
+          data['phone_request_status']?.toString() ?? 'none';
+      phoneRequestedBy = data['phone_requested_by']?.toString();
+      customerPhone = data['phone']?.toString();
+      update();
+    }
+  }
+
+  Future<void> requestCustomerPhone(String channelId) async {
+    phoneRequestLoading = true;
+    update();
+    final Response? response =
+        await chatServiceInterface.requestPhone(channelId);
+    phoneRequestLoading = false;
+    if (response != null && response.statusCode == 200) {
+      phoneRequestStatus = 'pending';
+      phoneRequestedBy = 'driver';
+      showCustomSnackBar('phone_request_sent'.tr, isError: false);
+      await getPhoneStatus(channelId);
+    } else if (response != null) {
+      ApiChecker.checkApi(response);
+    }
+    update();
+  }
+
+  Future<void> respondToPhoneRequest(String channelId, String action) async {
+    phoneRequestLoading = true;
+    update();
+    final Response? response =
+        await chatServiceInterface.respondPhone(channelId, action);
+    phoneRequestLoading = false;
+    if (response != null && response.statusCode == 200) {
+      phoneRequestStatus = action;
+      showCustomSnackBar(
+        action == 'approved'
+            ? 'phone_request_approved_msg'.tr
+            : 'phone_request_rejected_msg'.tr,
+        isError: false,
+      );
+      await getPhoneStatus(channelId);
+    } else if (response != null) {
+      ApiChecker.checkApi(response);
+    }
+    update();
+  }
 
   @override
   void onInit() {

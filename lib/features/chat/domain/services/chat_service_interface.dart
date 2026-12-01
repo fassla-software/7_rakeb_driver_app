@@ -8,4 +8,7 @@ abstract class ChatServiceInterface {
   Future<dynamic> sendMessage(String message, String channelID, String tripId,
       List<MultipartBody> file, PlatformFile? platformFile);
   Future<dynamic> findChannelRideStatus(String channelId);
+  Future<dynamic> requestPhone(String channelId);
+  Future<dynamic> respondPhone(String channelId, String action);
+  Future<dynamic> getPhoneStatus(String channelId);
 }

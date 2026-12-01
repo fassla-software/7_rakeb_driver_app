@@ -92,6 +92,10 @@ class TripDetail {
   String? waitedBy;
   String? delayedBy;
   String? delayTime;
+  int? bagCount;
+  bool? withAc;
+  bool? isRoundTrip;
+  bool? hasIntermediateStops;
 
   TripDetail(
       {this.id,
@@ -172,7 +176,11 @@ class TripDetail {
       this.waitingFee,
       this.waitedBy,
       this.delayedBy,
-      this.delayTime});
+      this.delayTime,
+      this.bagCount,
+      this.withAc,
+      this.isRoundTrip,
+      this.hasIntermediateStops});
 
   TripDetail.fromJson(Map<String, dynamic> json) {
     id = json['id'];
@@ -351,6 +359,24 @@ class TripDetail {
     waitedBy = json['waited_by'];
     delayedBy = json['delayed_by'];
     delayTime = json['delay_time']?.toString();
+    if (json['bag_count'] != null) {
+      bagCount = int.tryParse(json['bag_count'].toString());
+    }
+    if (json['with_ac'] != null) {
+      withAc = json['with_ac'] == true ||
+          json['with_ac'] == 1 ||
+          json['with_ac'] == '1';
+    }
+    if (json['is_round_trip'] != null) {
+      isRoundTrip = json['is_round_trip'] == true ||
+          json['is_round_trip'] == 1 ||
+          json['is_round_trip'] == '1';
+    }
+    if (json['has_intermediate_stops'] != null) {
+      hasIntermediateStops = json['has_intermediate_stops'] == true ||
+          json['has_intermediate_stops'] == 1 ||
+          json['has_intermediate_stops'] == '1';
+    }
   }
 }
 

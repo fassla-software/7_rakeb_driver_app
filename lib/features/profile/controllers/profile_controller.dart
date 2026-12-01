@@ -5,13 +5,18 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:location/location.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:ride_sharing_user_app/common_widgets/config.dart';
 import 'package:ride_sharing_user_app/common_widgets/confirmation_dialog_widget.dart';
 import 'package:ride_sharing_user_app/data/api_checker.dart';
 import 'package:ride_sharing_user_app/data/api_client.dart';
+import 'package:ride_sharing_user_app/helper/face_detection_helper.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
 import 'package:ride_sharing_user_app/features/dashboard/screens/dashboard_screen.dart';
 import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
@@ -133,7 +138,10 @@ class ProfileController extends GetxController implements GetxService {
   }
 
   Future<Response> updateProfile(String firstName, String lastName,
-      String email, String identityNumber, List<String> services) async {
+      String email, String identityNumber, List<String> services,
+      {String? identityExpireDate,
+      XFile? criminalRecord,
+      XFile? drugTest}) async {
     isLoading = true;
     update();
     Response? response = await profileServiceInterface.updateProfileInfo(
@@ -145,8 +153,13 @@ class ProfileController extends GetxController implements GetxService {
       Get.find<AuthController>().pickedProfileFile,
       Get.find<AuthController>().multipartList,
       services,
+      identityExpireDate: identityExpireDate,
+      criminalRecord: criminalRecord,
+      drugTest: drugTest,
     );
     if (response!.statusCode == 200) {
+      Get.find<AuthController>().criminalRecordFile = null;
+      Get.find<AuthController>().drugTestFile = null;
       Get.back();
       showCustomSnackBar('profile_info_updated_successfully'.tr,
           isError: false);
@@ -162,7 +175,92 @@ class ProfileController extends GetxController implements GetxService {
     return response;
   }
 
+  static const String _dailySelfieKey = 'last_daily_selfie_at';
+  bool _dailySelfieVerifiedLocally = false;
+
+  Future<bool> needsDailySelfie() async {
+    if (profileInfo?.requiresDailySelfie == true) return true;
+    final now = DateTime.now();
+    final today8Am = DateTime(now.year, now.month, now.day, 8, 0);
+    if (now.isBefore(today8Am)) return false;
+
+    if (profileInfo?.lastSelfieVerifiedAt != null) {
+      final serverDt = DateTime.tryParse(profileInfo!.lastSelfieVerifiedAt!);
+      if (serverDt != null && !serverDt.isBefore(today8Am)) {
+        return false;
+      }
+    }
+    if (_dailySelfieVerifiedLocally) return false;
+    final prefs = await SharedPreferences.getInstance();
+    final localStr = prefs.getString(_dailySelfieKey);
+    if (localStr != null) {
+      final localDt = DateTime.tryParse(localStr);
+      if (localDt != null && !localDt.isBefore(today8Am)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<bool> captureAndVerifyDailySelfie() async {
+    final XFile? picked = await ImagePicker().pickImage(
+      source: ImageSource.camera,
+      preferredCameraDevice: CameraDevice.front,
+      maxWidth: 1024,
+      maxHeight: 1024,
+      imageQuality: 85,
+    );
+    if (picked == null) return false;
+
+    Get.dialog(
+      const Center(child: CircularProgressIndicator()),
+      barrierDismissible: false,
+    );
+    final faceResult = await FaceDetectionHelper.verifySelfie(picked);
+    if (Get.isDialogOpen ?? false) {
+      Get.back();
+    }
+    if (!faceResult.isValid) {
+      showCustomSnackBar((faceResult.errorKey ?? 'selfie_no_face_detected').tr);
+      return false;
+    }
+
+    if (profileInfo == null) return false;
+    isLoading = true;
+    update();
+    final response = await profileServiceInterface.updateProfileInfo(
+      profileInfo!.firstName ?? '',
+      profileInfo!.lastName ?? '',
+      profileInfo!.email ?? '',
+      profileInfo!.identificationType ?? '',
+      profileInfo!.identificationNumber ?? '',
+      picked,
+      [],
+      profileInfo!.details?.services ?? ['ride_request'],
+      identityExpireDate: profileInfo!.identityExpireDate,
+    );
+    isLoading = false;
+    if (response != null && response.statusCode == 200) {
+      _dailySelfieVerifiedLocally = true;
+      profileInfo?.requiresDailySelfie = false;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_dailySelfieKey, DateTime.now().toIso8601String());
+      await getProfileInfo();
+      showCustomSnackBar('daily_selfie_verified_msg'.tr, isError: false);
+      update();
+      return true;
+    } else if (response != null) {
+      ApiChecker.checkApi(response);
+    }
+    update();
+    return false;
+  }
+
   Future<Response> profileOnlineOffline(bool value) async {
+    if (value && (profileInfo?.hasExpiredDocuments ?? false)) {
+      showCustomSnackBar('documents_expired_update_required'.tr);
+      return const Response(statusCode: 400, statusText: 'Documents expired');
+    }
     isLoading = true;
     update();
     Response? response = await profileServiceInterface.profileOnlineOffline();
@@ -175,11 +273,62 @@ class ProfileController extends GetxController implements GetxService {
     } else {
       Get.back();
       isLoading = false;
-      ApiChecker.checkApi(response);
+      if (response.statusCode == 403 &&
+          response.body is Map &&
+          response.body['response_code'] == 'documents_expired_403') {
+        profileInfo?.accountStatus = 'documents_expired';
+        if (response.body['expired_documents'] is List) {
+          profileInfo?.expiredDocuments = List<String>.from(
+              response.body['expired_documents'].map((e) => e.toString()));
+        }
+        showCustomSnackBar('documents_expired_update_required'.tr);
+      } else {
+        ApiChecker.checkApi(response);
+      }
     }
     isLoading = false;
     update();
     return response;
+  }
+
+  bool destinationLoading = false;
+
+  Future<bool> toggleDestinationMode({
+    required bool enabled,
+    double? lat,
+    double? lng,
+    String? address,
+  }) async {
+    destinationLoading = true;
+    update();
+    Response? response = await profileServiceInterface.setDestinationMode(
+      enabled: enabled,
+      lat: lat,
+      lng: lng,
+      address: address,
+    );
+    destinationLoading = false;
+    if (response != null && response.statusCode == 200) {
+      await getProfileInfo();
+      showCustomSnackBar(
+        enabled
+            ? 'destination_mode_enabled_msg'.tr
+            : 'destination_mode_disabled_msg'.tr,
+        isError: false,
+      );
+      update();
+      return true;
+    } else if (response != null &&
+        response.statusCode == 403 &&
+        response.body is Map &&
+        response.body['response_code'] == 'destination_limit_reached_403') {
+      profileInfo?.canUseDestinationToday = false;
+      showCustomSnackBar('destination_limit_reached'.tr);
+    } else if (response != null) {
+      ApiChecker.checkApi(response);
+    }
+    update();
+    return false;
   }
 
   List<Brand> brandList = [];
@@ -396,12 +545,30 @@ class ProfileController extends GetxController implements GetxService {
     if (isRemove) {
       _otherFile = null;
     } else {
-      _otherFile = (await FilePicker.platform.pickFiles(withReadStream: true))!;
-      if (_otherFile != null) {
-        listOfDocuments.add(_otherFile!);
-        objFile = _otherFile!.files.single;
-        documents.add(MultipartDocument('upload_documents[]', objFile));
+      final result = await FilePicker.platform.pickFiles(withReadStream: true);
+      if (result == null) return false;
+      _otherFile = result;
+      listOfDocuments.add(_otherFile!);
+      final pickedFile = _otherFile!.files.single;
+      if (pickedFile.path != null) {
+        try {
+          final dir = await getApplicationDocumentsDirectory();
+          final ext = p.extension(pickedFile.path!);
+          final destPath =
+              '${dir.path}/veh_doc_${DateTime.now().millisecondsSinceEpoch}$ext';
+          final copied = await File(pickedFile.path!).copy(destPath);
+          objFile = PlatformFile(
+            name: pickedFile.name,
+            size: pickedFile.size,
+            path: copied.path,
+          );
+        } catch (_) {
+          objFile = pickedFile;
+        }
+      } else {
+        objFile = pickedFile;
       }
+      documents.add(MultipartDocument('upload_documents[]', objFile));
     }
     update();
     return true;

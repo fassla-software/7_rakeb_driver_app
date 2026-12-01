@@ -67,7 +67,10 @@ class ProfileRepository implements ProfileRepositoryInterface {
       String identityNumber,
       XFile? profile,
       List<MultipartBody>? identityImage,
-      List<String> services) async {
+      List<String> services,
+      {String? identityExpireDate,
+      XFile? criminalRecord,
+      XFile? drugTest}) async {
     Map<String, String> fields = {};
 
     fields.addAll(<String, String>{
@@ -79,13 +82,42 @@ class ProfileRepository implements ProfileRepositoryInterface {
       'email': email,
       'service': jsonEncode(services)
     });
+    if (identityExpireDate != null && identityExpireDate.isNotEmpty) {
+      fields['identity_expire_date'] = identityExpireDate;
+    }
+    final List<MultipartBody> files = [...(identityImage ?? [])];
+    if (criminalRecord != null) {
+      files.add(MultipartBody('criminal_record', criminalRecord));
+    }
+    if (drugTest != null) {
+      files.add(MultipartBody('drug_test', drugTest));
+    }
     return await apiClient.postMultipartData(AppConstants.updateProfileInfo,
-        fields, identityImage!, MultipartBody('profile_image', profile), []);
+        fields, files, MultipartBody('profile_image', profile), []);
   }
 
   @override
   Future<Response> getProfileLevelInfo() async {
     return apiClient.getData(AppConstants.getProfileLevel);
+  }
+
+  @override
+  Future<Response?> setDestinationMode(
+      {required bool enabled,
+      double? lat,
+      double? lng,
+      String? address}) async {
+    final Map<String, dynamic> body = {
+      'enabled': enabled ? 1 : 0,
+    };
+    if (enabled) {
+      body['destination_lat'] = lat;
+      body['destination_lng'] = lng;
+      if (address != null && address.isNotEmpty) {
+        body['destination_address'] = address;
+      }
+    }
+    return await apiClient.postData(AppConstants.destinationMode, body);
   }
 
   @override

@@ -48,6 +48,24 @@ class ChatRepository implements ChatRepositoryInterface {
   }
 
   @override
+  Future<Response> requestPhone(String channelId) async {
+    return await apiClient
+        .postData(AppConstants.requestCustomerPhone, {'channel_id': channelId});
+  }
+
+  @override
+  Future<Response> respondPhone(String channelId, String action) async {
+    return await apiClient.postData(AppConstants.respondCustomerPhone,
+        {'channel_id': channelId, 'action': action});
+  }
+
+  @override
+  Future<Response> getPhoneStatus(String channelId) async {
+    return await apiClient
+        .getData('${AppConstants.chatPhoneStatus}$channelId');
+  }
+
+  @override
   Future add(value) {
     // TODO: implement add
     throw UnimplementedError();

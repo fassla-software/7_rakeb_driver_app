@@ -35,12 +35,16 @@ class Data {
   String? updatedAt;
   String? tripId;
   int? unReadCount;
+  String? phoneRequestStatus;
+  String? phoneRequestedBy;
   List<ChannelUsers>? channelUsers;
   LastChannelConversations? lastChannelConversations;
 
   Data({
     this.id,
     this.updatedAt,
+    this.phoneRequestStatus,
+    this.phoneRequestedBy,
     this.channelUsers,
     this.lastChannelConversations,
   });
@@ -50,6 +54,8 @@ class Data {
     tripId = json['trip_id'];
     updatedAt = json['updated_at'];
     unReadCount = json['unread_customer_channel_conversations'];
+    phoneRequestStatus = json['phone_request_status']?.toString();
+    phoneRequestedBy = json['phone_requested_by']?.toString();
     if (json['channel_users'] != null) {
       channelUsers = <ChannelUsers>[];
       json['channel_users'].forEach((v) {

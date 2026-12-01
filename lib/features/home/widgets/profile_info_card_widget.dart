@@ -45,14 +45,27 @@ class ProfileStatusCardWidget extends StatelessWidget {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                        Text(
-                          '${profileController.profileInfo!.firstName!}  ${profileController.profileInfo!.lastName!}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textBold.copyWith(
-                            color: Theme.of(context).primaryColor,
-                            fontSize: Dimensions.fontSizeLarge,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                '${profileController.profileInfo!.firstName!}  ${profileController.profileInfo!.lastName!}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textBold.copyWith(
+                                  color: Theme.of(context).primaryColor,
+                                  fontSize: Dimensions.fontSizeLarge,
+                                ),
+                              ),
+                            ),
+                            if (profileController.profileInfo?.isVerified ??
+                                false) ...[
+                              const SizedBox(width: 4),
+                              Icon(Icons.verified,
+                                  color: Theme.of(context).primaryColor,
+                                  size: 18),
+                            ],
+                          ],
                         ),
                         const SizedBox(
                             height: Dimensions.paddingSizeExtraSmall),
@@ -101,6 +114,49 @@ class ProfileStatusCardWidget extends StatelessWidget {
                     activeTextFontWeight: FontWeight.w700,
                     toggleColor: Colors.green,
                     onToggle: (val) async {
+                      if (val &&
+                          (profileController.profileInfo?.hasExpiredDocuments ??
+                              false)) {
+                        Get.dialog(
+                          AlertDialog(
+                            title: Text('account_paused_title'.tr,
+                                style: textBold),
+                            content: Text('documents_expired_update_required'.tr,
+                                style: textRegular),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Get.back(),
+                                child: Text('ok'.tr),
+                              ),
+                            ],
+                          ),
+                        );
+                        return;
+                      }
+                      if (val && await profileController.needsDailySelfie()) {
+                        Get.dialog(
+                          AlertDialog(
+                            title: Text('daily_selfie_title'.tr, style: textBold),
+                            content: Text('daily_selfie_message'.tr,
+                                style: textRegular),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Get.back(),
+                                child: Text('cancel'.tr),
+                              ),
+                              ElevatedButton(
+                                onPressed: () async {
+                                  Get.back();
+                                  await profileController
+                                      .captureAndVerifyDailySelfie();
+                                },
+                                child: Text('take_selfie'.tr),
+                              ),
+                            ],
+                          ),
+                        );
+                        return;
+                      }
                       if (GetPlatform.isIOS) {
                         Get.dialog(const LoaderWidget(),
                             barrierDismissible: false);

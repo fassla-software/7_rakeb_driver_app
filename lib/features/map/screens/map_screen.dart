@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:get/get.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:ride_sharing_user_app/common_widgets/expandable_bottom_sheet.dart';
 import 'package:ride_sharing_user_app/features/dashboard/screens/dashboard_screen.dart';
 import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
@@ -25,7 +26,7 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
-  GoogleMapController? _mapController;
+  final MapController _mapController = MapController();
   GlobalKey<ExpandableBottomSheetState> key =
       GlobalKey<ExpandableBottomSheetState>();
   @override
@@ -133,7 +134,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _mapController?.dispose();
+    if (Get.isRegistered<RiderMapController>() &&
+        Get.find<RiderMapController>().mapController == _mapController) {
+      Get.find<RiderMapController>().mapController = null;
+    }
+    _mapController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -165,12 +170,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       bottom: (riderMapController.sheetHeight - 20)
                           .clamp(0.0, double.infinity),
                     ),
-                    child: GoogleMap(
-                      style: Get.isDarkMode
-                          ? Get.find<ThemeController>().darkMap
-                          : Get.find<ThemeController>().lightMap,
-                      initialCameraPosition: CameraPosition(
-                        target: (rideController.tripDetail != null &&
+                    child: RepaintBoundary(
+                      key: riderMapController.mapBoundaryKey,
+                      child: FlutterMap(
+                      mapController: _mapController,
+                      options: MapOptions(
+                        initialCenter: (rideController.tripDetail != null &&
                                 rideController.tripDetail!.pickupCoordinates !=
                                     null)
                             ? LatLng(
@@ -180,36 +185,37 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                     .coordinates![0],
                               )
                             : Get.find<LocationController>().initialPosition,
-                        zoom: 14,
-                      ),
-                      onMapCreated: (GoogleMapController controller) async {
-                        riderMapController.mapController = controller;
-                        if (riderMapController.currentRideState.name !=
-                            'initial') {
-                          if (riderMapController.currentRideState.name ==
-                                  'accepted' ||
-                              riderMapController.currentRideState.name ==
-                                  'ongoing') {
-                            Get.find<RideController>().remainingDistance(
-                                Get.find<RideController>().tripDetail!.id!,
-                                mapBound: true);
-                          } else {
-                            riderMapController.getPickupToDestinationPolyline();
+                        initialZoom: 14,
+                        minZoom: 0,
+                        maxZoom: AppConstants.mapZoom,
+                        onMapReady: () {
+                          riderMapController.mapController = _mapController;
+                          if (riderMapController.currentRideState.name !=
+                              'initial') {
+                            if (riderMapController.currentRideState.name ==
+                                    'accepted' ||
+                                riderMapController.currentRideState.name ==
+                                    'ongoing') {
+                              Get.find<RideController>().remainingDistance(
+                                  Get.find<RideController>().tripDetail!.id!,
+                                  mapBound: true);
+                            } else {
+                              riderMapController
+                                  .getPickupToDestinationPolyline();
+                            }
                           }
-                        }
-                        _mapController = controller;
-                      },
-                      onCameraMove: (CameraPosition cameraPosition) {},
-                      onCameraIdle: () {},
-                      minMaxZoomPreference:
-                          const MinMaxZoomPreference(0, AppConstants.mapZoom),
-                      markers: Set<Marker>.of(riderMapController.markers),
-                      polylines: riderMapController.polylines,
-                      zoomControlsEnabled: true,
-                      compassEnabled: false,
-                      trafficEnabled: riderMapController.isTrafficEnable,
-                      indoorViewEnabled: true,
-                      mapToolbarEnabled: true,
+                        },
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.rakebdriver.hwilo',
+                        ),
+                        PolylineLayer(polylines: riderMapController.polylines),
+                        MarkerLayer(markers: riderMapController.markers),
+                      ],
+                    ),
                     ),
                   ),
                   InkWell(

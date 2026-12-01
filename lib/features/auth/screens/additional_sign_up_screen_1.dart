@@ -5,6 +5,7 @@ import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 import 'package:ride_sharing_user_app/common_widgets/button_widget.dart';
 import 'package:ride_sharing_user_app/common_widgets/text_field_widget.dart';
 import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
+import 'package:ride_sharing_user_app/features/auth/widgets/registration_draft_auto_save_mixin.dart';
 import 'package:ride_sharing_user_app/features/auth/screens/additional_sign_up_screen_2.dart';
 import 'package:ride_sharing_user_app/features/auth/widgets/signup_appbar_widget.dart';
 import 'package:ride_sharing_user_app/features/auth/widgets/text_field_title_widget.dart';
@@ -22,7 +23,12 @@ class AdditionalSignUpScreen1 extends StatefulWidget {
       _AdditionalSignUpScreen1State();
 }
 
-class _AdditionalSignUpScreen1State extends State<AdditionalSignUpScreen1> {
+class _AdditionalSignUpScreen1State extends State<AdditionalSignUpScreen1>
+    with RegistrationDraftAutoSaveMixin {
+
+  @override
+  int get registrationStep => 2;
+
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   @override
@@ -62,7 +68,7 @@ class _AdditionalSignUpScreen1State extends State<AdditionalSignUpScreen1> {
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
-                              '2_of_3'.tr,
+                              '2_of_5'.tr,
                               style: textRegular.copyWith(
                                 color: Colors.white,
                                 fontSize: Dimensions.fontSizeExtraSmall,
@@ -323,18 +329,49 @@ class _AdditionalSignUpScreen1State extends State<AdditionalSignUpScreen1> {
                         Padding(
                           padding:
                               const EdgeInsets.all(Dimensions.paddingSizeLarge),
-                          child: ButtonWidget(
-                            radius: 50,
-                            buttonText: 'next'.tr,
-                            onPressed: () {
-                              if (_formKey.currentState!.validate()) {
-                                if (authController.selectedGender == '') {
-                                  showCustomSnackBar('gender_is_required'.tr);
-                                } else {
-                                  Get.to(() => const AdditionalSignUpScreen2());
-                                }
-                              }
-                            },
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size.fromHeight(48),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(50),
+                                    ),
+                                    side: BorderSide(
+                                        color: Theme.of(context).primaryColor),
+                                  ),
+                                  onPressed: () async {
+                                    await authController.saveRegistrationDraft(
+                                        step: 2);
+                                    showCustomSnackBar(
+                                        'draft_saved_successfully'.tr,
+                                        isError: false);
+                                  },
+                                  child: Text('save_as_draft'.tr),
+                                ),
+                              ),
+                              const SizedBox(
+                                  width: Dimensions.paddingSizeSmall),
+                              Expanded(
+                                flex: 2,
+                                child: ButtonWidget(
+                                  radius: 50,
+                                  buttonText: 'next'.tr,
+                                  onPressed: () {
+                                    if (_formKey.currentState!.validate()) {
+                                      if (authController.selectedGender == '') {
+                                        showCustomSnackBar(
+                                            'gender_is_required'.tr);
+                                      } else {
+                                        Get.to(() =>
+                                            const AdditionalSignUpScreen2());
+                                      }
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],

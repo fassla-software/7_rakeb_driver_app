@@ -18,6 +18,7 @@ import 'package:ride_sharing_user_app/features/profile/domain/models/profile_mod
 import 'package:ride_sharing_user_app/features/splash/controllers/splash_controller.dart';
 import 'package:ride_sharing_user_app/common_widgets/app_bar_widget.dart';
 import 'package:ride_sharing_user_app/common_widgets/button_widget.dart';
+import 'package:ride_sharing_user_app/common_widgets/date_picker_widget.dart';
 import 'package:ride_sharing_user_app/common_widgets/image_widget.dart';
 import 'package:ride_sharing_user_app/common_widgets/text_field_widget.dart';
 import 'package:ride_sharing_user_app/util/styles.dart';
@@ -62,6 +63,15 @@ class ProfileEditScreenState extends State<ProfileEditScreen>
     }
     Get.find<AuthController>()
         .setIdentityType(widget.profileInfo.identificationType!);
+    if (widget.profileInfo.identityExpireDate != null &&
+        widget.profileInfo.identityExpireDate!.isNotEmpty) {
+      Get.find<AuthController>().identityExpireDate =
+          DateTime.tryParse(widget.profileInfo.identityExpireDate!);
+    } else {
+      Get.find<AuthController>().identityExpireDate = null;
+    }
+    Get.find<AuthController>().criminalRecordFile = null;
+    Get.find<AuthController>().drugTestFile = null;
     if (Get.find<LocalizationController>().isLtr) {
       phoneController.text = widget.profileInfo.phone!;
     } else {
@@ -520,6 +530,107 @@ class ProfileEditScreenState extends State<ProfileEditScreen>
                       ),
                     )
                   ],
+                  const SizedBox(height: Dimensions.paddingSizeDefault),
+                  DatePickerWidget(
+                    title: 'identity_expire_date'.tr,
+                    text: authController.identityExpireDate != null
+                        ? authController.formattedIdentityExpireDate
+                        : 'yyyy-mm-dd',
+                    image: Images.calender,
+                    requiredField: false,
+                    selectDate: () =>
+                        authController.selectIdentityExpireDate(context),
+                  ),
+                  const SizedBox(height: Dimensions.paddingSizeDefault),
+                  TextFieldTitleWidget(
+                      title: '${'criminal_record'.tr} (${'optional'.tr})'),
+                  InkWell(
+                    onTap: () => authController.pickVerificationDoc(true),
+                    child: Container(
+                      padding:
+                          const EdgeInsets.all(Dimensions.paddingSizeDefault),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(
+                            width: .5,
+                            color: Theme.of(context).hintColor.withOpacity(.7)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.upload_file,
+                              color: Theme.of(context).primaryColor),
+                          const SizedBox(width: Dimensions.paddingSizeSmall),
+                          Expanded(
+                            child: Text(
+                              authController.criminalRecordFile != null
+                                  ? authController.criminalRecordFile!.name
+                                  : (widget.profileInfo.criminalRecord != null &&
+                                          widget.profileInfo.criminalRecord!
+                                              .isNotEmpty)
+                                      ? 'uploaded_tap_to_replace'.tr
+                                      : 'upload_file'.tr,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textRegular,
+                            ),
+                          ),
+                          if (authController.criminalRecordFile != null)
+                            InkWell(
+                              onTap: () =>
+                                  authController.removeVerificationDoc(true),
+                              child: const Icon(Icons.clear,
+                                  color: Colors.red, size: 18),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  TextFieldTitleWidget(
+                      title: '${'drug_test'.tr} (${'optional'.tr})'),
+                  InkWell(
+                    onTap: () => authController.pickVerificationDoc(false),
+                    child: Container(
+                      padding:
+                          const EdgeInsets.all(Dimensions.paddingSizeDefault),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(
+                            width: .5,
+                            color: Theme.of(context).hintColor.withOpacity(.7)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.upload_file,
+                              color: Theme.of(context).primaryColor),
+                          const SizedBox(width: Dimensions.paddingSizeSmall),
+                          Expanded(
+                            child: Text(
+                              authController.drugTestFile != null
+                                  ? authController.drugTestFile!.name
+                                  : (widget.profileInfo.drugTest != null &&
+                                          widget
+                                              .profileInfo.drugTest!.isNotEmpty)
+                                      ? 'uploaded_tap_to_replace'.tr
+                                      : 'upload_file'.tr,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textRegular,
+                            ),
+                          ),
+                          if (authController.drugTestFile != null)
+                            InkWell(
+                              onTap: () =>
+                                  authController.removeVerificationDoc(false),
+                              child: const Icon(Icons.clear,
+                                  color: Colors.red, size: 18),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: Dimensions.paddingSizeDefault),
                   if (profileController.profileInfo!.isOldIdentificationImage!)
                     Container(
                       decoration: BoxDecoration(
@@ -589,13 +700,21 @@ class ProfileEditScreenState extends State<ProfileEditScreen>
                           showCustomSnackBar('last_name_is_required'.tr);
                         } else if (EmailChecker.isNotValid(email)) {
                           showCustomSnackBar('enter_valid_email_address'.tr);
-                        } else if (identityNumberController.text.isEmpty) {
-                          showCustomSnackBar('identity_number_is_required'.tr);
                         } else if (!isRideShare && !isParcelDelivery) {
                           showCustomSnackBar('required_to_select_service'.tr);
                         } else {
-                          profileController.updateProfile(fName, lName, email,
-                              identityNumberController.text, services);
+                          final auth = Get.find<AuthController>();
+                          profileController.updateProfile(
+                            fName,
+                            lName,
+                            email,
+                            identityNumberController.text,
+                            services,
+                            identityExpireDate:
+                                auth.formattedIdentityExpireDate,
+                            criminalRecord: auth.criminalRecordFile,
+                            drugTest: auth.drugTestFile,
+                          );
                         }
                       },
                       radius: 5,

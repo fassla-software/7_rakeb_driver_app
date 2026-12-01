@@ -44,6 +44,15 @@ class ProfileInfo {
   double? paidAmount;
   double? levelUpRewardAmount;
   int? subscriptionStatus;
+  String? identityExpireDate;
+  String? accountStatus;
+  List<String>? expiredDocuments;
+  bool? isVerified;
+  String? criminalRecord;
+  String? drugTest;
+  bool? canUseDestinationToday;
+  bool? requiresDailySelfie;
+  String? lastSelfieVerifiedAt;
 
   ProfileInfo({
     this.id,
@@ -73,7 +82,33 @@ class ProfileInfo {
     this.paidAmount,
     this.levelUpRewardAmount,
     this.subscriptionStatus,
+    this.identityExpireDate,
+    this.accountStatus,
+    this.expiredDocuments,
+    this.isVerified,
+    this.criminalRecord,
+    this.drugTest,
+    this.canUseDestinationToday,
+    this.requiresDailySelfie,
+    this.lastSelfieVerifiedAt,
   });
+
+  bool get hasExpiredDocuments {
+    if (accountStatus == 'documents_expired') return true;
+    if (expiredDocuments != null && expiredDocuments!.isNotEmpty) return true;
+    return isDateExpired(identityExpireDate) ||
+        isDateExpired(vehicle?.licenceExpireDate);
+  }
+
+  static bool isDateExpired(String? dateStr) {
+    if (dateStr == null || dateStr.trim().isEmpty) return false;
+    final parsed = DateTime.tryParse(dateStr.trim());
+    if (parsed == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final expiry = DateTime(parsed.year, parsed.month, parsed.day);
+    return expiry.isBefore(today);
+  }
 
   ProfileInfo.fromJson(Map<String, dynamic> json) {
     id = json['id'];
@@ -105,6 +140,26 @@ class ProfileInfo {
     totalCommission = json['total_commission'].toDouble();
     paidAmount = json['paid_amount'].toDouble();
     levelUpRewardAmount = json['level_up_reward_amount'].toDouble();
+    identityExpireDate = json['identity_expire_date']?.toString();
+    accountStatus = json['account_status']?.toString();
+    if (json['expired_documents'] is List) {
+      expiredDocuments =
+          List<String>.from(json['expired_documents'].map((e) => e.toString()));
+    }
+    isVerified = json['is_verified'] == true ||
+        json['is_verified'] == 1 ||
+        json['is_verified'] == '1';
+    criminalRecord = json['criminal_record']?.toString();
+    drugTest = json['drug_test']?.toString();
+    if (json['can_use_destination_today'] != null) {
+      canUseDestinationToday = json['can_use_destination_today'] == true ||
+          json['can_use_destination_today'] == 1;
+    }
+    if (json['requires_daily_selfie'] != null) {
+      requiresDailySelfie = json['requires_daily_selfie'] == true ||
+          json['requires_daily_selfie'] == 1;
+    }
+    lastSelfieVerifiedAt = json['last_selfie_verified_at']?.toString();
     if (json['old_identification_image'] == null &&
         json['identification_image'] == null) {
       identificationImage = null;
@@ -210,6 +265,8 @@ class Vehicle {
   int? isActive;
   String? createdAt;
   String? parcelWeightCapacity;
+  bool? hasAc;
+  int? bagCapacity;
 
   Vehicle(
       {this.id,
@@ -225,7 +282,9 @@ class Vehicle {
       this.documents,
       this.isActive,
       this.createdAt,
-      this.parcelWeightCapacity});
+      this.parcelWeightCapacity,
+      this.hasAc,
+      this.bagCapacity});
 
   Vehicle.fromJson(Map<String, dynamic> json) {
     brand = json['brand'] != null ? Brand.fromJson(json['brand']) : null;
@@ -244,6 +303,14 @@ class Vehicle {
     isActive = json['is_active'] ? 1 : 0;
     createdAt = json['created_at'];
     parcelWeightCapacity = json['parcel_weight_capacity'].toString();
+    if (json['has_ac'] != null) {
+      hasAc = json['has_ac'] == true ||
+          json['has_ac'] == 1 ||
+          json['has_ac'] == '1';
+    }
+    if (json['bag_capacity'] != null) {
+      bagCapacity = int.tryParse(json['bag_capacity'].toString());
+    }
   }
 
   Map<String, dynamic> toJson() {
@@ -283,6 +350,11 @@ class Details {
   double? onDrivingTime;
   double? idleTime;
   List<String>? services;
+  bool? destinationModeEnabled;
+  double? destinationLat;
+  double? destinationLng;
+  String? destinationAddress;
+  String? destinationUsedAt;
 
   Details(
       {this.id,
@@ -295,7 +367,12 @@ class Details {
       this.onlineTime,
       this.onDrivingTime,
       this.idleTime,
-      this.services});
+      this.services,
+      this.destinationModeEnabled,
+      this.destinationLat,
+      this.destinationLng,
+      this.destinationAddress,
+      this.destinationUsedAt});
 
   Details.fromJson(Map<String, dynamic> json) {
     id = json['id'];
@@ -317,6 +394,18 @@ class Details {
         services!.add(value);
       }
     }
+    if (json['destination_mode_enabled'] != null) {
+      destinationModeEnabled = json['destination_mode_enabled'] == true ||
+          json['destination_mode_enabled'] == 1;
+    }
+    if (json['destination_lat'] != null) {
+      destinationLat = double.tryParse(json['destination_lat'].toString());
+    }
+    if (json['destination_lng'] != null) {
+      destinationLng = double.tryParse(json['destination_lng'].toString());
+    }
+    destinationAddress = json['destination_address']?.toString();
+    destinationUsedAt = json['destination_used_at']?.toString();
   }
 }
 

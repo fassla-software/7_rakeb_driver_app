@@ -31,12 +31,23 @@ class AuthRepository implements AuthRepositoryInterface {
   Future<Response> registration(
       {required SignUpBody signUpBody,
       XFile? profileImage,
-      List<MultipartBody>? identityImage}) async {
+      List<MultipartBody>? identityImage,
+      XFile? criminalRecord,
+      XFile? drugTest,
+      List<MultipartDocument>? vehicleDocuments}) async {
+    final List<MultipartBody> files = [...(identityImage ?? [])];
+    if (criminalRecord != null) {
+      files.add(MultipartBody('criminal_record', criminalRecord));
+    }
+    if (drugTest != null) {
+      files.add(MultipartBody('drug_test', drugTest));
+    }
     return await apiClient.postMultipartData(
         AppConstants.registration,
         signUpBody.toJson(),
-        identityImage!,
-        MultipartBody('profile_image', profileImage), []);
+        files,
+        MultipartBody('profile_image', profileImage),
+        vehicleDocuments ?? []);
   }
 
   @override

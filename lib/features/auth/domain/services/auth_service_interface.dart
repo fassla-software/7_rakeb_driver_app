@@ -8,7 +8,10 @@ abstract class AuthServiceInterface {
   Future<dynamic> registration(
       {required SignUpBody signUpBody,
       XFile? profileImage,
-      List<MultipartBody>? identityImage});
+      List<MultipartBody>? identityImage,
+      XFile? criminalRecord,
+      XFile? drugTest,
+      List<MultipartDocument>? vehicleDocuments});
   Future<dynamic> sendOtp({required String phone});
   Future<dynamic> verifyOtp({required String phone, required String otp});
   Future<dynamic> verifyFirebaseOtp(

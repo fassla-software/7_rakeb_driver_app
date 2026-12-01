@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:ride_sharing_user_app/features/profile/domain/models/vehicle_body.dart';
 
 class SignUpBody {
   String? fName;
@@ -10,11 +11,13 @@ class SignUpBody {
   String? address;
   String? identificationType;
   String? identityNumber;
+  String? identityExpireDate;
   String? deviceToken;
   String? referralCode;
   List<String>? services;
   String? fcmToken;
   String? gender;
+  VehicleBody? vehicleBody;
 
   SignUpBody(
       {this.fName,
@@ -26,11 +29,13 @@ class SignUpBody {
       this.address,
       this.identificationType,
       this.identityNumber,
+      this.identityExpireDate,
       this.deviceToken,
       this.services,
       this.referralCode,
       this.fcmToken,
-      this.gender});
+      this.gender,
+      this.vehicleBody});
 
   SignUpBody.fromJson(Map<String, dynamic> json) {
     fName = json['first_name'];
@@ -42,6 +47,7 @@ class SignUpBody {
     address = json['address'];
     identificationType = json['identification_type'];
     identityNumber = json['identification_number'];
+    identityExpireDate = json['identity_expire_date'];
     deviceToken = json['fcm_token'];
     referralCode = json['referral_code'];
     fcmToken = json['fcm_token'];
@@ -58,12 +64,18 @@ class SignUpBody {
     data['email'] = email!;
     data['address'] = address!;
     data['identification_type'] = identificationType!;
-    data['identification_number'] = identityNumber!;
+    data['identification_number'] = identityNumber ?? '';
+    if (identityExpireDate != null && identityExpireDate!.isNotEmpty) {
+      data['identity_expire_date'] = identityExpireDate!;
+    }
     data['fcm_token'] = deviceToken ?? '';
     data['service'] = jsonEncode(services);
     data['referral_code'] = referralCode ?? '';
     data['fcm_token'] = fcmToken ?? '';
     data['gender'] = gender ?? '';
+    if (vehicleBody != null) {
+      data.addAll(vehicleBody!.toJson());
+    }
     return data;
   }
 }

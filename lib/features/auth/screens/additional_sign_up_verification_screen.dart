@@ -1,0 +1,390 @@
+import 'dart:developer';
+import 'package:dotted_border/dotted_border.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_spinkit/flutter_spinkit.dart';
+import 'package:get/get.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:ride_sharing_user_app/common_widgets/button_widget.dart';
+import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
+import 'package:ride_sharing_user_app/features/auth/domain/models/signup_body.dart';
+import 'package:ride_sharing_user_app/features/auth/screens/additional_sign_up_screen_1.dart';
+import 'package:ride_sharing_user_app/features/auth/widgets/registration_draft_auto_save_mixin.dart';
+import 'package:ride_sharing_user_app/features/profile/controllers/profile_controller.dart';
+import 'package:ride_sharing_user_app/features/profile/domain/models/vehicle_body.dart';
+import 'package:ride_sharing_user_app/helper/display_helper.dart';
+import 'package:ride_sharing_user_app/util/dimensions.dart';
+import 'package:ride_sharing_user_app/util/images.dart';
+import 'package:ride_sharing_user_app/util/styles.dart';
+
+class AdditionalSignUpVerificationScreen extends StatefulWidget {
+  const AdditionalSignUpVerificationScreen({super.key});
+
+  @override
+  State<AdditionalSignUpVerificationScreen> createState() =>
+      _AdditionalSignUpVerificationScreenState();
+}
+
+class _AdditionalSignUpVerificationScreenState
+    extends State<AdditionalSignUpVerificationScreen>
+    with RegistrationDraftAutoSaveMixin {
+  @override
+  int get registrationStep => 5;
+
+  Widget _buildDocUploadCard(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required XFile? file,
+    required VoidCallback onPick,
+    required VoidCallback onRemove,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: textMedium.copyWith(
+            fontSize: Dimensions.fontSizeDefault,
+            color: Theme.of(context).textTheme.bodyMedium!.color,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: textRegular.copyWith(
+            fontSize: Dimensions.fontSizeSmall,
+            color: Theme.of(context).hintColor,
+          ),
+        ),
+        const SizedBox(height: Dimensions.paddingSizeSmall),
+        file == null
+            ? InkWell(
+                onTap: onPick,
+                child: DottedBorder(
+                  strokeWidth: 1.5,
+                  dashPattern: const [6, 4],
+                  color: Theme.of(context).hintColor,
+                  borderType: BorderType.RRect,
+                  radius: const Radius.circular(Dimensions.paddingSizeSmall),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        vertical: Dimensions.paddingSizeLarge,
+                        horizontal: Dimensions.paddingSizeDefault),
+                    child: Column(
+                      children: [
+                        SizedBox(width: 40, child: Image.asset(Images.upload)),
+                        const SizedBox(height: 6),
+                        Text('upload_file'.tr, style: textRegular),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            : Container(
+                padding: const EdgeInsets.all(Dimensions.paddingSizeDefault),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius:
+                      BorderRadius.circular(Dimensions.paddingSizeExtraLarge),
+                  border: Border.all(
+                      color: Theme.of(context).primaryColor.withOpacity(0.4)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.insert_drive_file,
+                        color: Theme.of(context).primaryColor),
+                    const SizedBox(width: Dimensions.paddingSizeSmall),
+                    Expanded(
+                      child: Text(
+                        p.basename(file.path),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textRegular,
+                      ),
+                    ),
+                    InkWell(
+                      onTap: onRemove,
+                      child:
+                          const Icon(Icons.clear, color: Colors.red, size: 20),
+                    ),
+                  ],
+                ),
+              ),
+      ],
+    );
+  }
+
+  Future<void> _submitRegistration(AuthController authController) async {
+    if (authController.passwordController.text.isEmpty ||
+        authController.confirmPasswordController.text.isEmpty) {
+      showCustomSnackBar('password_is_required'.tr);
+      Get.to(() => const AdditionalSignUpScreen1());
+      return;
+    }
+
+    final profileController = Get.find<ProfileController>();
+    final List<String> services = [];
+    if (authController.isRideShare) {
+      services.add('ride_request');
+    }
+    if (authController.isParcelShare) {
+      services.add('parcel');
+    }
+
+    String? deviceToken;
+    try {
+      deviceToken = await FirebaseMessaging.instance.getToken();
+      log("fcm token: $deviceToken");
+    } catch (e) {
+      log("Failed to get FCM token during signup: $e");
+    }
+
+    final int? bagCapacity = int.tryParse(
+        authController.vehicleBagCapacityController.text.trim());
+
+    final VehicleBody vehicleBody = VehicleBody(
+      brandId: profileController.selectedBrand!.id,
+      modelId: profileController.selectedModel.id,
+      categoryId: profileController.selectedCategory.id,
+      licencePlateNumber: authController.vehiclePlateController.text.trim(),
+      licenceExpireDate:
+          profileController.dateFormat.format(profileController.startDate!),
+      vinNumber: '',
+      transmission: '',
+      fuelType: profileController.selectedFuelType,
+      ownership: 'driver',
+      parcelCapacityWeight:
+          authController.vehicleColorController.text.trim().isNotEmpty
+              ? authController.vehicleColorController.text.trim()
+              : null,
+      hasAc: authController.vehicleHasAc,
+      bagCapacity: bagCapacity,
+    );
+
+    final SignUpBody signUpBody = SignUpBody(
+      email: authController.emailController.text.trim(),
+      address: authController.addressController.text.trim(),
+      identityNumber: authController.identityNumberController.text.trim(),
+      identificationType: authController.identityType,
+      identityExpireDate: authController.formattedIdentityExpireDate,
+      fName: authController.fNameController.text.trim(),
+      lName: authController.lNameController.text.trim(),
+      phone: authController.countryDialCode +
+          authController.phoneController.text.trim(),
+      password: authController.passwordController.text,
+      confirmPassword: authController.confirmPasswordController.text,
+      deviceToken: authController.getDeviceToken(),
+      services: services,
+      referralCode: authController.referralCodeController.text.trim(),
+      fcmToken: deviceToken,
+      gender: authController.selectedGender,
+      vehicleBody: vehicleBody,
+    );
+
+    await authController.register(authController.countryDialCode, signUpBody);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Theme.of(context).cardColor,
+      body: GetBuilder<AuthController>(builder: (authController) {
+        return SizedBox.expand(
+          child: Stack(
+            children: [
+              // Header
+              Container(
+                height: MediaQuery.of(context).size.height * 0.3,
+                width: MediaQuery.of(context).size.width,
+                color: Theme.of(context).primaryColor,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Image.asset(Images.logoNameWhite, height: 40),
+                    const SizedBox(height: Dimensions.paddingSizeDefault),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'signup_as_a_driver'.tr,
+                          style: textBold.copyWith(
+                            color: Colors.white,
+                            fontSize: Dimensions.fontSizeLarge,
+                          ),
+                        ),
+                        const SizedBox(width: Dimensions.paddingSizeSmall),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '5_of_5'.tr,
+                            style: textRegular.copyWith(
+                              color: Colors.white,
+                              fontSize: Dimensions.fontSizeExtraSmall,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              // Content Card
+              Positioned(
+                top: MediaQuery.of(context).size.height * 0.3 - 40,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).cardColor,
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(40),
+                      topRight: Radius.circular(40),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Dimensions.paddingSizeLarge,
+                            vertical: Dimensions.paddingSizeOver,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Center(
+                                child: Text(
+                                  'verification_documents'.tr,
+                                  style: textBold.copyWith(
+                                    color: Theme.of(context).primaryColor,
+                                    fontSize: 22,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(
+                                  height: Dimensions.paddingSizeExtraSmall),
+                              Center(
+                                child: Text(
+                                  'verification_documents_optional_desc'.tr,
+                                  textAlign: TextAlign.center,
+                                  style: textRegular.copyWith(
+                                    color: Theme.of(context)
+                                        .primaryColor
+                                        .withOpacity(0.6),
+                                    fontSize: Dimensions.fontSizeSmall,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(
+                                  height: Dimensions.paddingSizeOver),
+
+                              _buildDocUploadCard(
+                                context,
+                                title:
+                                    '${'criminal_record'.tr} (${'optional'.tr})',
+                                subtitle: 'criminal_record_hint'.tr,
+                                file: authController.criminalRecordFile,
+                                onPick: () =>
+                                    authController.pickVerificationDoc(true),
+                                onRemove: () =>
+                                    authController.removeVerificationDoc(true),
+                              ),
+
+                              const SizedBox(
+                                  height: Dimensions.paddingSizeLarge),
+
+                              _buildDocUploadCard(
+                                context,
+                                title: '${'drug_test'.tr} (${'optional'.tr})',
+                                subtitle: 'drug_test_hint'.tr,
+                                file: authController.drugTestFile,
+                                onPick: () =>
+                                    authController.pickVerificationDoc(false),
+                                onRemove: () =>
+                                    authController.removeVerificationDoc(false),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      // Bottom Buttons
+                      Padding(
+                        padding:
+                            const EdgeInsets.all(Dimensions.paddingSizeLarge),
+                        child: authController.isLoading
+                            ? Center(
+                                child: SpinKitCircle(
+                                  color: Theme.of(context).primaryColor,
+                                  size: 40.0,
+                                ),
+                              )
+                            : Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(48),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(50),
+                                        ),
+                                        side: BorderSide(
+                                            color:
+                                                Theme.of(context).primaryColor),
+                                      ),
+                                      onPressed: () async {
+                                        await authController
+                                            .saveRegistrationDraft(step: 5);
+                                        showCustomSnackBar(
+                                            'draft_saved_successfully'.tr,
+                                            isError: false);
+                                      },
+                                      child: Text('save_as_draft'.tr),
+                                    ),
+                                  ),
+                                  const SizedBox(
+                                      width: Dimensions.paddingSizeSmall),
+                                  Expanded(
+                                    flex: 2,
+                                    child: ButtonWidget(
+                                      radius: 50,
+                                      buttonText: 'submit'.tr,
+                                      onPressed: () =>
+                                          _submitRegistration(authController),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Back Button
+              Positioned(
+                top: 40,
+                left: 20,
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
+                  onPressed: () => Get.back(),
+                ),
+              ),
+            ],
+          ),
+        );
+      }),
+    );
+  }
+}

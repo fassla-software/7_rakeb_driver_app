@@ -10,6 +10,7 @@ import 'package:ride_sharing_user_app/common_widgets/zoom_drawer_context_widget.
 import 'package:ride_sharing_user_app/features/home/widgets/add_vehicle_design_widget.dart';
 import 'package:ride_sharing_user_app/features/home/widgets/custom_menu/custom_menu_button_widget.dart';
 import 'package:ride_sharing_user_app/features/home/widgets/custom_menu/custom_menu_widget.dart';
+import 'package:ride_sharing_user_app/features/home/widgets/destination_mode_card_widget.dart';
 import 'package:ride_sharing_user_app/features/home/widgets/home_bottom_sheet_widget.dart';
 import 'package:ride_sharing_user_app/features/home/widgets/home_referral_view_widget.dart';
 import 'package:ride_sharing_user_app/features/home/widgets/my_activity_list_view_widget.dart';
@@ -21,6 +22,9 @@ import 'package:ride_sharing_user_app/features/notification/widgets/notification
 import 'package:ride_sharing_user_app/features/out_of_zone/controllers/out_of_zone_controller.dart';
 import 'package:ride_sharing_user_app/features/out_of_zone/screens/out_of_zone_map_screen.dart';
 import 'package:ride_sharing_user_app/features/profile/controllers/profile_controller.dart';
+import 'package:ride_sharing_user_app/features/profile/domain/models/profile_model.dart';
+import 'package:ride_sharing_user_app/features/home/screens/vehicle_add_screen.dart';
+import 'package:ride_sharing_user_app/features/profile/screens/edit_profile_screen.dart';
 import 'package:ride_sharing_user_app/features/profile/screens/profile_menu_screen.dart';
 import 'package:ride_sharing_user_app/features/profile/screens/profile_screen.dart';
 import 'package:ride_sharing_user_app/features/ride/controllers/ride_controller.dart';
@@ -300,6 +304,120 @@ class _HomeScreenState extends State<HomeScreen> {
                                 title:
                                     'registration_not_approve_yet_vehicle'.tr,
                               ),
+                            if (profileController
+                                    .profileInfo?.hasExpiredDocuments ??
+                                false)
+                              Container(
+                                width: double.infinity,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: Dimensions.paddingSizeDefault,
+                                  vertical: Dimensions.paddingSizeSmall,
+                                ),
+                                padding: const EdgeInsets.all(
+                                    Dimensions.paddingSizeDefault),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .error
+                                      .withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(
+                                      Dimensions.radiusDefault),
+                                  border: Border.all(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .error
+                                          .withOpacity(0.5)),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(Icons.error_outline,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .error),
+                                        const SizedBox(
+                                            width: Dimensions.paddingSizeSmall),
+                                        Expanded(
+                                          child: Text(
+                                            'account_paused_title'.tr,
+                                            style: textBold.copyWith(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .error,
+                                              fontSize:
+                                                  Dimensions.fontSizeDefault,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'documents_expired_update_required'.tr,
+                                      style: textRegular.copyWith(
+                                          fontSize: Dimensions.fontSizeSmall),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        if ((profileController.profileInfo
+                                                    ?.expiredDocuments
+                                                    ?.contains(
+                                                        'identification') ??
+                                                false) ||
+                                            ProfileInfo.isDateExpired(
+                                                profileController.profileInfo
+                                                    ?.identityExpireDate))
+                                          ElevatedButton(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Theme.of(context)
+                                                  .colorScheme
+                                                  .error,
+                                              foregroundColor: Colors.white,
+                                            ),
+                                            onPressed: () => Get.to(() =>
+                                                ProfileEditScreen(
+                                                    profileInfo:
+                                                        profileController
+                                                            .profileInfo!)),
+                                            child: Text('update_identity'.tr),
+                                          ),
+                                        if (((profileController.profileInfo
+                                                        ?.expiredDocuments
+                                                        ?.contains('licence') ??
+                                                    false) ||
+                                                ProfileInfo.isDateExpired(
+                                                    profileController
+                                                        .profileInfo
+                                                        ?.vehicle
+                                                        ?.licenceExpireDate)) &&
+                                            profileController
+                                                    .profileInfo?.vehicle !=
+                                                null)
+                                          ElevatedButton(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Theme.of(context)
+                                                  .primaryColor,
+                                              foregroundColor: Colors.white,
+                                            ),
+                                            onPressed: () => Get.to(() =>
+                                                VehicleAddScreen(
+                                                    vehicleInfo:
+                                                        profileController
+                                                            .profileInfo
+                                                            ?.vehicle)),
+                                            child: Text('update_vehicle'.tr),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            const DestinationModeCardWidget(),
                             if (Get.find<ProfileController>()
                                     .profileInfo
                                     ?.vehicle !=

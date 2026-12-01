@@ -1,7 +1,14 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ride_sharing_user_app/common_widgets/snackbar_widget.dart';
 import 'package:ride_sharing_user_app/data/api_checker.dart';
 import 'package:ride_sharing_user_app/data/api_client.dart';
@@ -22,6 +29,8 @@ import 'package:ride_sharing_user_app/features/splash/controllers/splash_control
 import 'package:ride_sharing_user_app/features/splash/domain/models/config_model.dart';
 import 'package:ride_sharing_user_app/helper/country_code_picke.dart';
 import 'package:ride_sharing_user_app/helper/display_helper.dart';
+import 'package:ride_sharing_user_app/helper/face_detection_helper.dart';
+import 'package:ride_sharing_user_app/helper/id_card_ocr_helper.dart';
 import 'package:ride_sharing_user_app/helper/pusher_helper.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
 
@@ -63,6 +72,72 @@ class AuthController extends GetxController implements GetxService {
   TextEditingController identityNumberController = TextEditingController();
   TextEditingController referralCodeController = TextEditingController();
 
+  /// The registration step currently on top of the stack (0 = none).
+  /// Used to auto-save the draft at the right step when the app is closed.
+  int activeRegistrationStep = 0;
+
+  // Identity expiry date
+  DateTime? identityExpireDate;
+  String get formattedIdentityExpireDate => identityExpireDate != null
+      ? DateFormat('yyyy-MM-dd').format(identityExpireDate!)
+      : '';
+
+  Future<void> selectIdentityExpireDate(BuildContext context) async {
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: identityExpireDate ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) {
+      identityExpireDate = picked;
+      update();
+    }
+  }
+
+  // Vehicle registration fields
+  TextEditingController vehiclePlateController = TextEditingController();
+  TextEditingController vehicleColorController = TextEditingController();
+  TextEditingController vehicleBagCapacityController = TextEditingController();
+  bool vehicleHasAc = true;
+
+  void setVehicleHasAc(bool value) {
+    vehicleHasAc = value;
+    update();
+  }
+
+  // Optional verification documents (Criminal record & Drug test)
+  XFile? criminalRecordFile;
+  XFile? drugTestFile;
+
+  Future<void> pickVerificationDoc(bool isCriminalRecord) async {
+    final FilePickerResult? result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+    );
+    if (result != null && result.files.single.path != null) {
+      final file = await _persistPickedFile(
+        XFile(result.files.single.path!),
+        isCriminalRecord ? 'reg_criminal' : 'reg_drug',
+      );
+      if (isCriminalRecord) {
+        criminalRecordFile = file;
+      } else {
+        drugTestFile = file;
+      }
+      update();
+    }
+  }
+
+  void removeVerificationDoc(bool isCriminalRecord) {
+    if (isCriminalRecord) {
+      criminalRecordFile = null;
+    } else {
+      drugTestFile = null;
+    }
+    update();
+  }
+
   FocusNode fNameNode = FocusNode();
   FocusNode lNameNode = FocusNode();
   FocusNode phoneNode = FocusNode();
@@ -88,17 +163,155 @@ class AuthController extends GetxController implements GetxService {
     update();
   }
 
-  void pickImage(bool isBack, bool isProfile) async {
+  Future<XFile> _persistPickedFile(XFile source, String prefix) async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final ext = p.extension(source.path).isNotEmpty
+          ? p.extension(source.path)
+          : '.jpg';
+      final destPath =
+          '${dir.path}/${prefix}_${DateTime.now().millisecondsSinceEpoch}$ext';
+      final copied = await File(source.path).copy(destPath);
+      return XFile(copied.path);
+    } catch (_) {
+      return source;
+    }
+  }
+
+  Future<XFile?> pickImage(bool isBack, bool isProfile) async {
     if (isProfile) {
-      _pickedProfileFile =
-          (await ImagePicker().pickImage(source: ImageSource.gallery))!;
-    } else {
-      identityImage =
-          (await ImagePicker().pickImage(source: ImageSource.gallery))!;
-      identityImages.add(identityImage);
-      multipartList.add(MultipartBody('identity_images[]', identityImage));
+      final XFile? picked = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        preferredCameraDevice: CameraDevice.front,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
+      );
+      if (picked == null) return null;
+
+      Get.dialog(
+        const Center(child: CircularProgressIndicator()),
+        barrierDismissible: false,
+      );
+      final faceResult = await FaceDetectionHelper.verifySelfie(picked);
+      if (Get.isDialogOpen ?? false) {
+        Get.back();
+      }
+      if (!faceResult.isValid) {
+        showCustomSnackBar((faceResult.errorKey ?? 'selfie_no_face_detected').tr);
+        return null;
+      }
+      _pickedProfileFile = await _persistPickedFile(picked, 'reg_selfie');
+      update();
+      return _pickedProfileFile;
+    }
+
+    final XFile? picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 85,
+    );
+    if (picked == null) return null;
+    final persisted = await _persistPickedFile(picked, 'reg_id');
+    identityImage = persisted;
+    identityImages.add(persisted);
+    multipartList.add(MultipartBody('identity_images[]', persisted));
+    update();
+    return persisted;
+  }
+
+  Future<void> scanIdentityImageAndConfirm(
+      BuildContext context, XFile file) async {
+    Get.dialog(
+      const Center(child: CircularProgressIndicator()),
+      barrierDismissible: false,
+    );
+    IdCardOcrResult result = const IdCardOcrResult();
+    try {
+      result = await IdCardOcrHelper.extractFromImage(file);
+    } catch (_) {
+      // Handled below
+    } finally {
+      if (Get.isDialogOpen ?? false) {
+        Get.back();
+      }
+    }
+
+    if (!context.mounted) return;
+    if (!result.hasData) {
+      showCustomSnackBar('id_ocr_not_detected'.tr);
+      identityNumberNode.requestFocus();
+      return;
+    }
+
+    final prevNumber = identityNumberController.text;
+    final prevExpire = identityExpireDate;
+    bool confirmed = false;
+
+    if (result.nationalId != null) {
+      identityNumberController.text = result.nationalId!;
+      if (_identityType.isEmpty) {
+        _identityType = 'nid';
+      }
+    }
+    if (result.expiryDate != null) {
+      identityExpireDate = result.expiryDate;
     }
     update();
+
+    await Get.dialog(
+      AlertDialog(
+        title: Text('confirm_extracted_id_data'.tr),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('is_extracted_data_correct'.tr),
+            const SizedBox(height: 12),
+            if (result.nationalId != null)
+              Text(
+                '${'identification_number'.tr}: ${result.nationalId}',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            if (result.expiryDate != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                '${'identity_expire_date'.tr}: ${DateFormat('yyyy-MM-dd').format(result.expiryDate!)}',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              identityNumberController.text = prevNumber;
+              identityExpireDate = prevExpire;
+              update();
+              Get.back();
+            },
+            child: Text('no_edit'.tr),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              confirmed = true;
+              Get.back();
+            },
+            child: Text('yes_correct'.tr),
+          ),
+        ],
+      ),
+      barrierDismissible: false,
+    );
+
+    if (!confirmed) {
+      // Driver said the data is wrong -> he must type it himself
+      // (values were already reverted in the "No" button).
+      showCustomSnackBar('please_enter_id_data_manually'.tr);
+      identityNumberNode.requestFocus();
+    }
+    await autoSaveRegistrationDraft(activeRegistrationStep);
   }
 
   void removeImage(int index) {
@@ -220,16 +433,146 @@ class AuthController extends GetxController implements GetxService {
     update();
   }
 
+  static const String _draftKey = 'driver_registration_draft';
+
+  Future<void> saveRegistrationDraft({int step = 1}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final profileController = Get.find<ProfileController>();
+    final Map<String, dynamic> draft = {
+      'step': step,
+      'isRideShare': isRideShare,
+      'isParcelShare': isParcelShare,
+      'fName': fNameController.text,
+      'lName': lNameController.text,
+      'countryDialCode': countryDialCode,
+      'phone': phoneController.text,
+      'referralCode': referralCodeController.text,
+      'selectedGender': _selectedGender,
+      'email': emailController.text,
+      'address': addressController.text,
+      'identityType': _identityType,
+      'identityNumber': identityNumberController.text,
+      'identityExpireDate': identityExpireDate?.toIso8601String(),
+      'pickedProfilePath': _pickedProfileFile?.path,
+      'identityImagePaths': identityImages.map((e) => e.path).toList(),
+      'vehiclePlate': vehiclePlateController.text,
+      'vehicleColor': vehicleColorController.text,
+      'vehicleBagCapacity': vehicleBagCapacityController.text,
+      'vehicleHasAc': vehicleHasAc,
+      'vehicleBrandId': profileController.selectedBrand?.id,
+      'vehicleModelId': profileController.selectedModel.id,
+      'vehicleCategoryId': profileController.selectedCategory.id,
+      'vehicleFuelType': profileController.selectedFuelType,
+      'vehicleLicenceExpireDate': profileController.startDate?.toIso8601String(),
+      'criminalRecordPath': criminalRecordFile?.path,
+      'drugTestPath': drugTestFile?.path,
+    };
+    await prefs.setString(_draftKey, jsonEncode(draft));
+  }
+
+  /// Saves the draft silently (used when the app goes to background / closes).
+  Future<void> autoSaveRegistrationDraft(int step) async {
+    if (step <= 0 || step != activeRegistrationStep) return;
+    final bool isEmpty = fNameController.text.trim().isEmpty &&
+        lNameController.text.trim().isEmpty &&
+        phoneController.text.trim().isEmpty;
+    if (isEmpty) return;
+    try {
+      await saveRegistrationDraft(step: step);
+    } catch (_) {}
+  }
+
+  Future<bool> hasRegistrationDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.containsKey(_draftKey);
+  }
+
+  Future<int> loadRegistrationDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_draftKey);
+    if (raw == null) return 1;
+    try {
+      final Map<String, dynamic> draft = jsonDecode(raw);
+      isRideShare = draft['isRideShare'] ?? true;
+      isParcelShare = draft['isParcelShare'] ?? true;
+      fNameController.text = draft['fName'] ?? '';
+      lNameController.text = draft['lName'] ?? '';
+      countryDialCode = draft['countryDialCode'] ?? '+20';
+      phoneController.text = draft['phone'] ?? '';
+      referralCodeController.text = draft['referralCode'] ?? '';
+      _selectedGender = draft['selectedGender'] ?? '';
+      emailController.text = draft['email'] ?? '';
+      addressController.text = draft['address'] ?? '';
+      _identityType = draft['identityType'] ?? '';
+      identityNumberController.text = draft['identityNumber'] ?? '';
+      if (draft['identityExpireDate'] != null) {
+        identityExpireDate = DateTime.tryParse(draft['identityExpireDate']);
+      }
+      if (draft['pickedProfilePath'] != null &&
+          File(draft['pickedProfilePath']).existsSync()) {
+        _pickedProfileFile = XFile(draft['pickedProfilePath']);
+      }
+      identityImages.clear();
+      multipartList.clear();
+      if (draft['identityImagePaths'] is List) {
+        for (final path in draft['identityImagePaths']) {
+          if (path is String && File(path).existsSync()) {
+            final file = XFile(path);
+            identityImages.add(file);
+            multipartList.add(MultipartBody('identity_images[]', file));
+          }
+        }
+      }
+      vehiclePlateController.text = draft['vehiclePlate'] ?? '';
+      vehicleColorController.text = draft['vehicleColor'] ?? '';
+      vehicleBagCapacityController.text = draft['vehicleBagCapacity'] ?? '';
+      vehicleHasAc = draft['vehicleHasAc'] ?? true;
+
+      final profileController = Get.find<ProfileController>();
+      if (draft['vehicleFuelType'] != null) {
+        profileController.setFuelType(draft['vehicleFuelType'], false);
+      }
+      if (draft['vehicleLicenceExpireDate'] != null) {
+        final dt = DateTime.tryParse(draft['vehicleLicenceExpireDate']);
+        if (dt != null) {
+          profileController.setStartDate(dt);
+        }
+      }
+      if (draft['criminalRecordPath'] != null &&
+          File(draft['criminalRecordPath']).existsSync()) {
+        criminalRecordFile = XFile(draft['criminalRecordPath']);
+      }
+      if (draft['drugTestPath'] != null &&
+          File(draft['drugTestPath']).existsSync()) {
+        drugTestFile = XFile(draft['drugTestPath']);
+      }
+      update();
+      return (draft['step'] is int) ? draft['step'] as int : 1;
+    } catch (_) {
+      return 1;
+    }
+  }
+
+  Future<void> clearRegistrationDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_draftKey);
+  }
+
   Future<void> register(String code, SignUpBody signUpBody) async {
     final ConfigModel? configModel = Get.find<SplashController>().config;
+    final profileController = Get.find<ProfileController>();
 
     _isLoading = true;
     update();
     Response? response = await authServiceInterface.registration(
         signUpBody: signUpBody,
         profileImage: pickedProfileFile,
-        identityImage: multipartList);
+        identityImage: multipartList,
+        criminalRecord: criminalRecordFile,
+        drugTest: drugTestFile,
+        vehicleDocuments: profileController.documents);
     if (response!.statusCode == 200) {
+      activeRegistrationStep = 0;
       fNameController.clear();
       lNameController.clear();
       passwordController.clear();
@@ -238,11 +581,21 @@ class AuthController extends GetxController implements GetxService {
       emailController.clear();
       addressController.clear();
       identityNumberController.clear();
+      identityExpireDate = null;
       _pickedProfileFile = null;
       identityImages.clear();
       multipartList.clear();
       referralCodeController.clear();
       _selectedGender = '';
+      vehiclePlateController.clear();
+      vehicleColorController.clear();
+      vehicleBagCapacityController.clear();
+      vehicleHasAc = true;
+      criminalRecordFile = null;
+      drugTestFile = null;
+      profileController.clearVehicleData();
+      profileController.documents.clear();
+      await clearRegistrationDraft();
       _isLoading = false;
 
       if (configModel?.verification ?? false) {

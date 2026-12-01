@@ -1,18 +1,17 @@
-import 'dart:developer';
 import 'dart:io';
 import 'package:dotted_border/dotted_border.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:get/get.dart';
-import 'package:ride_sharing_user_app/features/auth/widgets/signup_appbar_widget.dart';
+import 'package:ride_sharing_user_app/common_widgets/date_picker_widget.dart';
+import 'package:ride_sharing_user_app/features/auth/screens/additional_sign_up_vehicle_screen.dart';
+import 'package:ride_sharing_user_app/features/auth/widgets/registration_draft_auto_save_mixin.dart';
+import 'package:ride_sharing_user_app/helper/id_card_ocr_helper.dart';
 import 'package:ride_sharing_user_app/helper/display_helper.dart';
 import 'package:ride_sharing_user_app/helper/email_checker.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
 import 'package:ride_sharing_user_app/util/styles.dart';
 import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
-import 'package:ride_sharing_user_app/features/auth/domain/models/signup_body.dart';
 import 'package:ride_sharing_user_app/features/auth/widgets/text_field_title_widget.dart';
 import 'package:ride_sharing_user_app/common_widgets/button_widget.dart';
 import 'package:ride_sharing_user_app/common_widgets/image_widget.dart';
@@ -26,8 +25,12 @@ class AdditionalSignUpScreen2 extends StatefulWidget {
       _AdditionalSignUpScreen2State();
 }
 
-class _AdditionalSignUpScreen2State extends State<AdditionalSignUpScreen2> {
+class _AdditionalSignUpScreen2State extends State<AdditionalSignUpScreen2>
+    with RegistrationDraftAutoSaveMixin {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  @override
+  int get registrationStep => 3;
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +69,7 @@ class _AdditionalSignUpScreen2State extends State<AdditionalSignUpScreen2> {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            '3_of_3'.tr,
+                            '3_of_5'.tr,
                             style: textRegular.copyWith(
                               color: Colors.white,
                               fontSize: Dimensions.fontSizeExtraSmall,
@@ -295,8 +298,14 @@ class _AdditionalSignUpScreen2State extends State<AdditionalSignUpScreen2> {
                                         title:
                                             '${'identification_number'.tr}*'),
                                     TextFieldWidget(
-                                      hintText: 'Ex: 12345',
-                                      inputType: TextInputType.text,
+                                      hintText: authController.identityType ==
+                                              'nid'
+                                          ? '29XXXXXXXXXXXX'
+                                          : 'Ex: 12345',
+                                      inputType:
+                                          authController.identityType == 'nid'
+                                              ? TextInputType.number
+                                              : TextInputType.text,
                                       prefixIcon: Images.identity,
                                       controller: authController
                                           .identityNumberController,
@@ -306,15 +315,40 @@ class _AdditionalSignUpScreen2State extends State<AdditionalSignUpScreen2> {
                                       borderRadius: 15,
                                       showBorder: true,
                                       validator: (value) {
-                                        if (value == null || value.isEmpty) {
+                                        final String number =
+                                            IdCardOcrHelper.normalizeDigits(
+                                                    value ?? '')
+                                                .trim();
+                                        if (number.isEmpty) {
                                           return 'identity_number_is_required'
                                               .tr;
-                                        } else if (value.length < 4) {
+                                        }
+                                        if (authController.identityType ==
+                                                'nid' &&
+                                            !RegExp(r'^[23]\d{13}$')
+                                                .hasMatch(number)) {
+                                          return 'invalid_national_id'.tr;
+                                        }
+                                        if (number.length < 4) {
                                           return 'identity_number_is_too_short'
                                               .tr;
                                         }
                                         return null;
                                       },
+                                    ),
+                                    const SizedBox(
+                                        height: Dimensions.paddingSizeDefault),
+                                    DatePickerWidget(
+                                      title: 'identity_expire_date'.tr,
+                                      text: authController.identityExpireDate !=
+                                              null
+                                          ? authController
+                                              .formattedIdentityExpireDate
+                                          : 'yyyy-mm-dd',
+                                      image: Images.calender,
+                                      requiredField: true,
+                                      selectDate: () => authController
+                                          .selectIdentityExpireDate(context),
                                     ),
                                   ],
                                 ),
@@ -337,8 +371,17 @@ class _AdditionalSignUpScreen2State extends State<AdditionalSignUpScreen2> {
                                     return index ==
                                             authController.identityImages.length
                                         ? GestureDetector(
-                                            onTap: () => authController
-                                                .pickImage(false, false),
+                                            onTap: () async {
+                                              final picked =
+                                                  await authController
+                                                      .pickImage(false, false);
+                                              if (picked != null &&
+                                                  context.mounted) {
+                                                await authController
+                                                    .scanIdentityImageAndConfirm(
+                                                        context, picked);
+                                              }
+                                            },
                                             child: DottedBorder(
                                               strokeWidth: 2,
                                               dashPattern: const [10, 5],
@@ -462,14 +505,35 @@ class _AdditionalSignUpScreen2State extends State<AdditionalSignUpScreen2> {
                       Padding(
                         padding:
                             const EdgeInsets.all(Dimensions.paddingSizeLarge),
-                        child: authController.isLoading
-                            ? Center(
-                                child: SpinKitCircle(
-                                    color: Theme.of(context).primaryColor,
-                                    size: 40.0))
-                            : ButtonWidget(
-                                buttonText: 'submit'.tr,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(50),
+                                  ),
+                                  side: BorderSide(
+                                      color: Theme.of(context).primaryColor),
+                                ),
                                 onPressed: () async {
+                                  await authController.saveRegistrationDraft(
+                                      step: 3);
+                                  showCustomSnackBar(
+                                      'draft_saved_successfully'.tr,
+                                      isError: false);
+                                },
+                                child: Text('save_as_draft'.tr),
+                              ),
+                            ),
+                            const SizedBox(width: Dimensions.paddingSizeSmall),
+                            Expanded(
+                              flex: 2,
+                              child: ButtonWidget(
+                                buttonText: 'next'.tr,
+                                radius: 50,
+                                onPressed: () {
                                   if (authController.pickedProfileFile ==
                                       null) {
                                     showCustomSnackBar(
@@ -482,55 +546,36 @@ class _AdditionalSignUpScreen2State extends State<AdditionalSignUpScreen2> {
                                       .identityType.isEmpty) {
                                     showCustomSnackBar(
                                         'identity_type_is_required'.tr);
-                                  } else if (_formKey.currentState!
-                                      .validate()) {
-                                    List<String> services = [];
-                                    if (authController.isRideShare) {
-                                      services.add('ride_request');
+                                  } else {
+                                    authController
+                                            .identityNumberController.text =
+                                        IdCardOcrHelper.normalizeDigits(
+                                                authController
+                                                    .identityNumberController
+                                                    .text)
+                                            .trim();
+                                    final bool formValid =
+                                        _formKey.currentState!.validate();
+                                    if (!formValid) {
+                                      return;
                                     }
-                                    if (authController.isParcelShare) {
-                                      services.add('parcel');
+                                    if (authController.identityExpireDate ==
+                                        null) {
+                                      showCustomSnackBar(
+                                          'identity_expire_date_is_required'
+                                              .tr);
+                                      return;
                                     }
-                                    String? deviceToken;
-                                    try {
-                                      deviceToken = await FirebaseMessaging.instance.getToken();
-                                      log("fcm token: $deviceToken");
-                                    } catch (e) {
-                                      log("Failed to get FCM token during signup: $e");
-                                    }
-                                    SignUpBody signUpBody = SignUpBody(
-                                        email:
-                                            authController.emailController.text,
-                                        address: authController
-                                            .addressController.text,
-                                        identityNumber: authController
-                                            .identityNumberController.text,
-                                        identificationType:
-                                            authController.identityType,
-                                        fName:
-                                            authController.fNameController.text,
-                                        lName:
-                                            authController.lNameController.text,
-                                        phone: authController.countryDialCode +
-                                            authController.phoneController.text,
-                                        password: authController
-                                            .passwordController.text,
-                                        confirmPassword: authController
-                                            .confirmPasswordController.text,
-                                        deviceToken:
-                                            authController.getDeviceToken(),
-                                        services: services,
-                                        referralCode: authController
-                                            .referralCodeController.text
-                                            .trim(),
-                                        fcmToken: deviceToken,
-                                        gender: authController.selectedGender);
-                                    authController.register(
-                                        authController.countryDialCode,
-                                        signUpBody);
+                                    authController.saveRegistrationDraft(
+                                        step: 4);
+                                    Get.to(() =>
+                                        const AdditionalSignUpVehicleScreen());
                                   }
                                 },
-                                radius: 50),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

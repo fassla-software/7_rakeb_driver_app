@@ -10,7 +10,10 @@ abstract class AuthRepositoryInterface implements RepositoryInterface {
   Future<Response> registration(
       {required SignUpBody signUpBody,
       XFile? profileImage,
-      List<MultipartBody>? identityImage});
+      List<MultipartBody>? identityImage,
+      XFile? criminalRecord,
+      XFile? drugTest,
+      List<MultipartDocument>? vehicleDocuments});
   Future<Response?> sendOtp({required String phone});
   Future<Response?> verifyOtp({required String phone, required String otp});
   Future<dynamic> verifyFirebaseOtp(

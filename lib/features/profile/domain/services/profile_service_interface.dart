@@ -20,6 +20,11 @@ abstract class ProfileServiceInterface {
       String identityNumber,
       XFile? profile,
       List<MultipartBody>? identityImage,
-      List<String> services);
+      List<String> services,
+      {String? identityExpireDate,
+      XFile? criminalRecord,
+      XFile? drugTest});
   Future<dynamic> getProfileLevelInfo();
+  Future<dynamic> setDestinationMode(
+      {required bool enabled, double? lat, double? lng, String? address});
 }

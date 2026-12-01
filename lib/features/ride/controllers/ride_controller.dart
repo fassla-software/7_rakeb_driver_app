@@ -305,6 +305,9 @@ class RideController extends GetxController implements GetxService {
   String? onPressedTripId;
   Future<Response> tripAcceptOrRejected(String tripId, String type,
       {bool fromList = true, int index = 0}) async {
+    if (accepting && onPressedTripId == tripId) {
+      return const Response(statusCode: 409);
+    }
     onPressedTripId = tripId;
 
     accepting = true;
@@ -312,7 +315,6 @@ class RideController extends GetxController implements GetxService {
     Response response =
         await rideServiceInterface.tripAcceptOrReject(tripId, type);
     if (response.statusCode == 200) {
-      accepting = false;
       Get.find<RiderMapController>().getPickupToDestinationPolyline();
       if (type == 'rejected') {
         await rideServiceInterface.ignoreMessage(tripId);
@@ -323,6 +325,7 @@ class RideController extends GetxController implements GetxService {
         Get.find<OtpTimeCountController>().initialCounter();
         await remainingDistance(tripId, mapBound: true);
         getPendingRideRequestList(1);
+        Get.find<ProfileController>().getProfileInfo();
       }
     } else {
       accepting = false;
@@ -382,9 +385,9 @@ class RideController extends GetxController implements GetxService {
       isPinVerificationLoading = false;
       Future.delayed(const Duration(seconds: 12)).then((value) async {
         try {
-          final mapCtrl = Get.find<RiderMapController>().mapController;
-          if (mapCtrl != null && tripDetail != null && tripDetail!.id != null) {
-            final snapshot = await mapCtrl.takeSnapshot();
+          if (tripDetail != null && tripDetail!.id != null) {
+            final snapshot =
+                await Get.find<RiderMapController>().captureMapSnapshot();
             if (snapshot != null) {
               imageFile = snapshot;
               uploadScreenShots(tripDetail!.id!, XFile.fromData(snapshot));
