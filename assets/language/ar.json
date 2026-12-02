@@ -881,5 +881,10 @@
   "phone_request_approved_msg": "تمت الموافقة على مشاركة الرقم",
   "phone_request_rejected_msg": "تم رفض مشاركة الرقم",
   "invalid_national_id": "الرقم القومي لازم يكون 14 رقم صحيح",
-  "please_enter_id_data_manually": "من فضلك اكتب الرقم القومي وتاريخ انتهاء البطاقة بنفسك"
+  "please_enter_id_data_manually": "من فضلك اكتب الرقم القومي وتاريخ انتهاء البطاقة بنفسك",
+  "trip_pin_title": "كود بدء الرحلة",
+  "trip_pin_heading": "اطلب الكود من العميل",
+  "trip_pin_subtitle": "العميل هيلاقي كود من 4 أرقام في تطبيقه. اكتبه هنا علشان تبدأ الرحلة.",
+  "enter_trip_pin": "أدخل كود الرحلة",
+  "start_trip": "ابدأ الرحلة"
 }
