@@ -892,5 +892,8 @@
   "trip_pin_heading": "Ask the customer for the PIN",
   "trip_pin_subtitle": "The customer sees a 4-digit PIN in their app. Type it here to start the trip.",
   "enter_trip_pin": "Enter trip PIN",
-  "start_trip": "Start trip"
+  "start_trip": "Start trip",
+  "take_photo": "Take Photo",
+  "choose_from_gallery": "Choose from Gallery",
+  "id_expiry_not_found_photograph_back": "Expiry date was not found. Photograph the back of the card, where the expiry date is printed."
 }

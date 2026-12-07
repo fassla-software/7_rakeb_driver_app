@@ -206,8 +206,10 @@ class AuthController extends GetxController implements GetxService {
       return _pickedProfileFile;
     }
 
+    final ImageSource? source = await _chooseImageSource();
+    if (source == null) return null;
     final XFile? picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
+      source: source,
       maxWidth: 1600,
       maxHeight: 1600,
       imageQuality: 85,
@@ -218,7 +220,42 @@ class AuthController extends GetxController implements GetxService {
     identityImages.add(persisted);
     multipartList.add(MultipartBody('identity_images[]', persisted));
     update();
+    final BuildContext? context = Get.context;
+    if (context != null && context.mounted) {
+      await scanIdentityImageAndConfirm(context, persisted);
+    }
     return persisted;
+  }
+
+  Future<ImageSource?> _chooseImageSource() async {
+    ImageSource? source;
+    await Get.bottomSheet(
+      SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: Text('take_photo'.tr),
+              onTap: () {
+                source = ImageSource.camera;
+                Get.back();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text('choose_from_gallery'.tr),
+              onTap: () {
+                source = ImageSource.gallery;
+                Get.back();
+              },
+            ),
+          ],
+        ),
+      ),
+      backgroundColor: Get.theme.cardColor,
+    );
+    return source;
   }
 
   Future<void> scanIdentityImageAndConfirm(
@@ -280,6 +317,9 @@ class AuthController extends GetxController implements GetxService {
                 '${'identity_expire_date'.tr}: ${DateFormat('yyyy-MM-dd').format(result.expiryDate!)}',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
+            ] else ...[
+              const SizedBox(height: 8),
+              Text('id_expiry_not_found_photograph_back'.tr),
             ],
           ],
         ),

@@ -29,5 +29,51 @@ void main() {
       final expiry = IdCardOcrHelper.extractExpiryDate(sample);
       expect(expiry, DateTime(2027, 1, 9));
     });
+
+    test('rejects an invalid 14-digit run and keeps the real national ID', () {
+      const sample = '''
+        39999999999999
+        الرقم القومي 29801011234567
+        01012345678
+      ''';
+      expect(
+        IdCardOcrHelper.extractNationalId(
+          sample,
+          now: DateTime(2026, 12, 6),
+        ),
+        '29801011234567',
+      );
+    });
+
+    test('does not treat the national ID digits as an expiry date', () {
+      expect(
+        IdCardOcrHelper.extractExpiryDate('29801011234567'),
+        isNull,
+      );
+      expect(
+        IdCardOcrHelper.extractExpiryDate(
+          '32001011512345  البطاقة سارية حتى 2031/05/14',
+          now: DateTime(2026, 12, 6),
+        ),
+        DateTime(2031, 5, 14),
+      );
+    });
+
+    test('rejects a 14-digit number whose embedded birth date is impossible', () {
+      expect(
+        IdCardOcrHelper.isPlausibleEgyptianNationalId(
+          '39999999999999',
+          now: DateTime(2026, 12, 6),
+        ),
+        isFalse,
+      );
+      expect(
+        IdCardOcrHelper.isPlausibleEgyptianNationalId(
+          '29801011234567',
+          now: DateTime(2026, 12, 6),
+        ),
+        isTrue,
+      );
+    });
   });
 }

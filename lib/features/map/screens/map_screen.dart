@@ -120,8 +120,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         });
       }
     });
-    Get.find<LocationController>()
-        .getCurrentLocation(mapController: _mapController, isAnimate: false);
+    Get.find<LocationController>().getCurrentLocation(
+        mapController: _mapController,
+        isAnimate:
+            Get.find<RiderMapController>().currentRideState.name == 'initial');
   }
 
   @override
@@ -259,7 +261,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                             onTap: () async {
                               await locationController.getCurrentLocation(
                                   mapController: _mapController,
-                                  isAnimate: false);
+                                  isAnimate: true,
+                                  callZone: false);
                             },
                           );
                         }),

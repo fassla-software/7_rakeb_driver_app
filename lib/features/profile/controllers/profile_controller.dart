@@ -102,11 +102,10 @@ class ProfileController extends GetxController implements GetxService {
       subscriptionStatus = profileInfo?.subscriptionStatus;
       if (isOnline == "1") {
         LocationPermission permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied ||
-            permission == LocationPermission.deniedForever ||
-            (GetPlatform.isIOS
-                ? false
-                : permission == LocationPermission.whileInUse)) {
+        if (permission == LocationPermission.always ||
+            permission == LocationPermission.whileInUse) {
+          startLocationRecord();
+        } else {
           Get.dialog(
               ConfirmationDialogWidget(
                 icon: Images.location,
@@ -117,8 +116,6 @@ class ProfileController extends GetxController implements GetxService {
                 },
               ),
               barrierDismissible: false);
-        } else {
-          startLocationRecord();
         }
       } else {
         stopLocationRecord();
@@ -176,28 +173,46 @@ class ProfileController extends GetxController implements GetxService {
   }
 
   static const String _dailySelfieKey = 'last_daily_selfie_at';
-  bool _dailySelfieVerifiedLocally = false;
+  DateTime? _dailySelfieVerifiedAt;
+
+  String get _dailySelfiePrefsKey =>
+      '${_dailySelfieKey}_${profileInfo?.id ?? ''}';
+
+  DateTime? _parseLocalDate(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    return DateTime.tryParse(raw.trim())?.toLocal();
+  }
+
+  /// A selfie counts from 08:00 until 08:00 the next day.
+  bool _coversCurrentSelfieWindow(DateTime? verifiedAt, DateTime now) {
+    if (verifiedAt == null) return false;
+    final DateTime today8 = DateTime(now.year, now.month, now.day, 8);
+    final DateTime windowStart = now.isBefore(today8)
+        ? today8.subtract(const Duration(days: 1))
+        : today8;
+    return !verifiedAt.isBefore(windowStart);
+  }
 
   Future<bool> needsDailySelfie() async {
-    if (profileInfo?.requiresDailySelfie == true) return true;
-    final now = DateTime.now();
-    final today8Am = DateTime(now.year, now.month, now.day, 8, 0);
-    if (now.isBefore(today8Am)) return false;
+    final DateTime now = DateTime.now();
+    if (_coversCurrentSelfieWindow(_dailySelfieVerifiedAt, now)) return false;
 
-    if (profileInfo?.lastSelfieVerifiedAt != null) {
-      final serverDt = DateTime.tryParse(profileInfo!.lastSelfieVerifiedAt!);
-      if (serverDt != null && !serverDt.isBefore(today8Am)) {
-        return false;
-      }
+    if (_coversCurrentSelfieWindow(
+        _parseLocalDate(profileInfo?.lastSelfieVerifiedAt), now)) {
+      return false;
     }
-    if (_dailySelfieVerifiedLocally) return false;
+
     final prefs = await SharedPreferences.getInstance();
-    final localStr = prefs.getString(_dailySelfieKey);
-    if (localStr != null) {
-      final localDt = DateTime.tryParse(localStr);
-      if (localDt != null && !localDt.isBefore(today8Am)) {
-        return false;
-      }
+    final DateTime? localDt = _parseLocalDate(prefs.getString(_dailySelfiePrefsKey)) ??
+        _parseLocalDate(prefs.getString(_dailySelfieKey));
+    if (_coversCurrentSelfieWindow(localDt, now)) {
+      _dailySelfieVerifiedAt = localDt;
+      return false;
+    }
+
+    final DateTime today8 = DateTime(now.year, now.month, now.day, 8);
+    if (now.isBefore(today8) && profileInfo?.requiresDailySelfie != true) {
+      return false;
     }
     return true;
   }
@@ -241,10 +256,13 @@ class ProfileController extends GetxController implements GetxService {
     );
     isLoading = false;
     if (response != null && response.statusCode == 200) {
-      _dailySelfieVerifiedLocally = true;
+      final DateTime verifiedAt = DateTime.now();
+      _dailySelfieVerifiedAt = verifiedAt;
       profileInfo?.requiresDailySelfie = false;
+      profileInfo?.lastSelfieVerifiedAt = verifiedAt.toIso8601String();
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_dailySelfieKey, DateTime.now().toIso8601String());
+      await prefs.setString(
+          _dailySelfiePrefsKey, verifiedAt.toIso8601String());
       await getProfileInfo();
       showCustomSnackBar('daily_selfie_verified_msg'.tr, isError: false);
       update();
@@ -585,8 +603,11 @@ class ProfileController extends GetxController implements GetxService {
 
   void startLocationRecord() {
     _location.enableBackgroundMode(enable: true);
+    if (Get.isRegistered<LocationController>()) {
+      Get.find<LocationController>().startTracking();
+    }
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 10), (timer) {
+    _timer = Timer.periodic(const Duration(seconds: 20), (timer) {
       List<String> status = ['accepted', 'ongoing'];
       if (Get.find<RideController>().tripDetail != null &&
           status
@@ -595,48 +616,32 @@ class ProfileController extends GetxController implements GetxService {
         Get.find<RideController>()
             .remainingDistance(Get.find<RideController>().tripDetail!.id!);
       }
-      Get.find<LocationController>().getCurrentLocation(callZone: false);
+      if (Get.isRegistered<LocationController>()) {
+        final LocationController locationController =
+            Get.find<LocationController>();
+        final pos = locationController.position;
+        if ((pos.latitude != 0 || pos.longitude != 0) &&
+            Get.find<AuthController>().isLoggedIn()) {
+          locationController.updateLastLocation(
+            pos.latitude.toString(),
+            pos.longitude.toString(),
+          );
+        }
+      }
     });
   }
 
   void stopLocationRecord() {
     _location.enableBackgroundMode(enable: false);
     _timer?.cancel();
+    _timer = null;
+    if (Get.isRegistered<LocationController>()) {
+      Get.find<LocationController>().stopTracking();
+    }
   }
 
   void _checkPermission(Function callback) async {
-    LocationPermission permission = await Geolocator.requestPermission();
-    permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied ||
-        (GetPlatform.isIOS
-            ? false
-            : permission == LocationPermission.whileInUse)) {
-      Get.dialog(
-          ConfirmationDialogWidget(
-            description: 'you_denied'.tr,
-            onYesPressed: () async {
-              Get.back();
-              await Geolocator.requestPermission();
-              _checkPermission(callback);
-            },
-            icon: Images.logo,
-          ),
-          barrierDismissible: false);
-    } else if (permission == LocationPermission.deniedForever) {
-      Get.dialog(
-          ConfirmationDialogWidget(
-            description: 'you_denied_forever'.tr,
-            onYesPressed: () async {
-              Get.back();
-              await Geolocator.openAppSettings();
-              _checkPermission(callback);
-            },
-            icon: Images.logo,
-          ),
-          barrierDismissible: false);
-    } else {
-      callback();
-    }
+    await Get.find<LocationController>().checkPermission(callback);
     await Permission.notification.isDenied.then((value) {
       if (value) {
         Permission.notification.request();

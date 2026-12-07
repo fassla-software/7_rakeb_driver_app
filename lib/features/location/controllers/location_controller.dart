@@ -36,68 +36,151 @@ class LocationController extends GetxController implements GetxService {
   LatLng _initialPosition = const LatLng(23.83721, 90.363715);
   LatLng get initialPosition => _initialPosition;
 
-  StreamSubscription? _locationSubscription;
+  StreamSubscription<Position>? _locationSubscription;
+  bool _tracking = false;
+  DateTime? _lastMarkerUpdate;
+  DateTime? _lastServerUpdate;
+
+  static const LocationSettings _oneShotSettings = LocationSettings(
+    accuracy: LocationAccuracy.medium,
+    timeLimit: Duration(seconds: 6),
+  );
+
+  LocationSettings get _trackingSettings {
+    if (GetPlatform.isAndroid) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.medium,
+        distanceFilter: 20,
+        intervalDuration: const Duration(seconds: 8),
+      );
+    }
+    if (GetPlatform.isIOS) {
+      return AppleSettings(
+        accuracy: LocationAccuracy.medium,
+        distanceFilter: 20,
+        activityType: ActivityType.automotiveNavigation,
+        pauseLocationUpdatesAutomatically: false,
+      );
+    }
+    return const LocationSettings(
+      accuracy: LocationAccuracy.medium,
+      distanceFilter: 20,
+    );
+  }
+
   Future<Position> getCurrentLocation(
       {bool isAnimate = true,
       MapController? mapController,
       bool callZone = true}) async {
-    bool isSuccess = await checkPermission(() {});
-    if (isSuccess) {
-      try {
-        var location = await Geolocator.getCurrentPosition(
-          timeLimit: const Duration(seconds: 5),
-          desiredAccuracy: LocationAccuracy.high,
-        );
-
-        Get.find<RiderMapController>().updateMarkerAndCircle(
-            LatLng(location.latitude, location.longitude));
-
-        if (_locationSubscription != null) {
-          _locationSubscription!.cancel();
-        }
-        Position newLocalData = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high,
-          timeLimit: const Duration(seconds: 5),
-        );
-        _position = newLocalData;
-        _initialPosition = LatLng(_position.latitude, _position.longitude);
-        if (callZone) {
-          getZone(_position.latitude.toString(), _position.longitude.toString(),
-              false);
-          getAddressFromGeocode(_initialPosition);
-        }
-        if (Get.find<AuthController>().isLoggedIn()) {
-          updateLastLocation(
-              location.latitude.toString(), location.longitude.toString());
-        }
-        _locationSubscription =
-            Geolocator.getPositionStream().listen((newLocalData) async {
-          if (mapController != null) {
-            try {
-              mapController.move(
-                  LatLng(newLocalData.latitude, newLocalData.longitude), 16);
-            } catch (e) {
-              debugPrint('Error moving camera in stream: $e');
-            }
-            Get.find<RiderMapController>().updateMarkerAndCircle(
-                LatLng(newLocalData.latitude, newLocalData.longitude));
-          }
-        });
-        if (isAnimate) {
-          try {
-            _mapController?.move(_initialPosition, 16);
-          } catch (e) {
-            debugPrint('Error moving camera animate: $e');
-          }
-        }
-      } catch (e) {
-        if (kDebugMode) {
-          print('');
-        }
-        _position = (await Geolocator.getLastKnownPosition()) ?? _position;
+    final bool isSuccess = await checkPermission(() {});
+    if (!isSuccess) {
+      return _position;
+    }
+    try {
+      final Position location = await Geolocator.getCurrentPosition(
+        locationSettings: _oneShotSettings,
+      );
+      _applyPosition(location, moveCamera: isAnimate, mapController: mapController);
+    } catch (e) {
+      debugPrint('getCurrentLocation: $e');
+      final Position? last = await Geolocator.getLastKnownPosition();
+      if (last != null) {
+        _applyPosition(last, moveCamera: isAnimate, mapController: mapController);
       }
     }
+    if (_position.latitude != 0 || _position.longitude != 0) {
+      if (callZone) {
+        getZone(_position.latitude.toString(), _position.longitude.toString(),
+            false);
+        getAddressFromGeocode(_initialPosition);
+      }
+      _pushLocationToServer(force: true);
+    }
     return _position;
+  }
+
+  /// Keeps a single, throttled GPS stream while the driver is online.
+  Future<void> startTracking() async {
+    if (_tracking || _locationSubscription != null) return;
+    _tracking = true;
+    final bool isSuccess = await checkPermission(() {});
+    if (!isSuccess) {
+      _tracking = false;
+      return;
+    }
+    if (_position.latitude == 0 && _position.longitude == 0) {
+      await getCurrentLocation(callZone: false, isAnimate: false);
+    }
+    if (!_tracking || _locationSubscription != null) return;
+    _locationSubscription = Geolocator.getPositionStream(
+      locationSettings: _trackingSettings,
+    ).listen((Position position) {
+      _applyPosition(position);
+    }, onError: (Object e) {
+      debugPrint('location stream: $e');
+    });
+  }
+
+  void stopTracking() {
+    _tracking = false;
+    _locationSubscription?.cancel();
+    _locationSubscription = null;
+  }
+
+  void _applyPosition(
+    Position position, {
+    bool moveCamera = false,
+    MapController? mapController,
+  }) {
+    _position = position;
+    _initialPosition = LatLng(position.latitude, position.longitude);
+    if (moveCamera) {
+      _moveCamera(mapController, _initialPosition);
+    }
+    final DateTime now = DateTime.now();
+    if (_lastMarkerUpdate != null &&
+        now.difference(_lastMarkerUpdate!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastMarkerUpdate = now;
+    if (Get.isRegistered<RiderMapController>()) {
+      Get.find<RiderMapController>().updateMarkerAndCircle(_initialPosition);
+    }
+  }
+
+  void _moveCamera(MapController? mapController, LatLng target) {
+    final MapController? map = mapController ?? _mapController;
+    if (map == null) return;
+    try {
+      map.move(target, 16);
+    } catch (e) {
+      debugPrint('Error moving camera: $e');
+    }
+  }
+
+  void _pushLocationToServer({bool force = false}) {
+    if (!Get.isRegistered<AuthController>() ||
+        !Get.find<AuthController>().isLoggedIn()) {
+      return;
+    }
+    if (_position.latitude == 0 && _position.longitude == 0) return;
+    final DateTime now = DateTime.now();
+    if (!force &&
+        _lastServerUpdate != null &&
+        now.difference(_lastServerUpdate!) < const Duration(seconds: 20)) {
+      return;
+    }
+    _lastServerUpdate = now;
+    updateLastLocation(
+      _position.latitude.toString(),
+      _position.longitude.toString(),
+    );
+  }
+
+  @override
+  void onClose() {
+    stopTracking();
+    super.onClose();
   }
 
   String zoneID = '';
@@ -158,14 +241,17 @@ class LocationController extends GetxController implements GetxService {
   bool lastLocationLoading = false;
   Future<void> storeLastLocationApi(
       String lat, String lng, String zoneID) async {
+    if (lastLocationLoading) return;
     lastLocationLoading = true;
     update();
-    Response response =
-        await locationServiceInterface.storeLastLocationApi(lat, lng, zoneID);
-    if (response.statusCode == 200) {
+    try {
+      await locationServiceInterface.storeLastLocationApi(lat, lng, zoneID);
+    } catch (e) {
+      debugPrint('storeLastLocation: $e');
+    } finally {
       lastLocationLoading = false;
+      update();
     }
-    update();
   }
 
   Future<String> getAddressFromGeocode(LatLng latLng) async {
@@ -182,54 +268,24 @@ class LocationController extends GetxController implements GetxService {
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission != LocationPermission.denied &&
-          permission != LocationPermission.deniedForever &&
-          GetPlatform.isIOS) {
-        onTap();
-        return true;
-      } else if (permission == LocationPermission.deniedForever &&
-          GetPlatform.isIOS) {
-        Get.dialog(
-            ConfirmationDialogWidget(
-                description: 'you_have_to_allow'.tr,
-                fromOpenLocation: true,
-                onYesPressed: () async {
-                  await Geolocator.openAppSettings();
-                  Get.back();
-                },
-                icon: Images.logo),
-            barrierDismissible: false);
-      }
-    } else if ((permission == LocationPermission.denied ||
-            permission == LocationPermission.deniedForever ||
-            permission == LocationPermission.whileInUse) &&
-        GetPlatform.isAndroid) {
-      Get.dialog(
-          ConfirmationDialogWidget(
-              description: 'you_have_to_allow'.tr,
-              fromOpenLocation: true,
-              onYesPressed: () async {
-                Get.back();
-                await Geolocator.openAppSettings();
-              },
-              icon: Images.logo),
-          barrierDismissible: false);
-    } else if ((permission == LocationPermission.denied ||
-            permission == LocationPermission.deniedForever) &&
-        GetPlatform.isIOS) {
-      Get.dialog(
-          ConfirmationDialogWidget(
-              description: 'you_have_to_allow'.tr,
-              fromOpenLocation: true,
-              onYesPressed: () async {
-                await Geolocator.openAppSettings();
-                Get.back();
-              },
-              icon: Images.logo),
-          barrierDismissible: false);
-    } else {
+    }
+    if (permission == LocationPermission.always ||
+        permission == LocationPermission.whileInUse) {
       onTap();
       return true;
+    }
+    if (permission == LocationPermission.deniedForever &&
+        !(Get.isDialogOpen ?? false)) {
+      Get.dialog(
+          ConfirmationDialogWidget(
+              description: 'you_have_to_allow'.tr,
+              fromOpenLocation: true,
+              onYesPressed: () async {
+                Get.back();
+                await Geolocator.openAppSettings();
+              },
+              icon: Images.logo),
+          barrierDismissible: false);
     }
     return false;
   }

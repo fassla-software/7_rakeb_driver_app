@@ -325,8 +325,9 @@ class _AdditionalSignUpScreen2State extends State<AdditionalSignUpScreen2>
                                         }
                                         if (authController.identityType ==
                                                 'nid' &&
-                                            !RegExp(r'^[23]\d{13}$')
-                                                .hasMatch(number)) {
+                                            !IdCardOcrHelper
+                                                .isPlausibleEgyptianNationalId(
+                                                    number)) {
                                           return 'invalid_national_id'.tr;
                                         }
                                         if (number.length < 4) {
@@ -371,17 +372,8 @@ class _AdditionalSignUpScreen2State extends State<AdditionalSignUpScreen2>
                                     return index ==
                                             authController.identityImages.length
                                         ? GestureDetector(
-                                            onTap: () async {
-                                              final picked =
-                                                  await authController
-                                                      .pickImage(false, false);
-                                              if (picked != null &&
-                                                  context.mounted) {
-                                                await authController
-                                                    .scanIdentityImageAndConfirm(
-                                                        context, picked);
-                                              }
-                                            },
+                                            onTap: () => authController
+                                                .pickImage(false, false),
                                             child: DottedBorder(
                                               strokeWidth: 2,
                                               dashPattern: const [10, 5],
