@@ -1,4 +1,5 @@
 import 'dart:developer';
+import 'dart:io';
 import 'package:dotted_border/dotted_border.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -9,11 +10,9 @@ import 'package:path/path.dart' as p;
 import 'package:ride_sharing_user_app/common_widgets/button_widget.dart';
 import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
 import 'package:ride_sharing_user_app/features/auth/domain/models/signup_body.dart';
-import 'package:ride_sharing_user_app/features/auth/screens/additional_sign_up_screen_1.dart';
 import 'package:ride_sharing_user_app/features/auth/widgets/registration_draft_auto_save_mixin.dart';
-import 'package:ride_sharing_user_app/features/profile/controllers/profile_controller.dart';
-import 'package:ride_sharing_user_app/features/profile/domain/models/vehicle_body.dart';
 import 'package:ride_sharing_user_app/helper/display_helper.dart';
+import 'package:ride_sharing_user_app/helper/id_card_ocr_helper.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
 import 'package:ride_sharing_user_app/util/styles.dart';
@@ -30,7 +29,7 @@ class _AdditionalSignUpVerificationScreenState
     extends State<AdditionalSignUpVerificationScreen>
     with RegistrationDraftAutoSaveMixin {
   @override
-  int get registrationStep => 5;
+  int get registrationStep => 2;
 
   Widget _buildDocUploadCard(
     BuildContext context, {
@@ -118,21 +117,17 @@ class _AdditionalSignUpVerificationScreenState
   }
 
   Future<void> _submitRegistration(AuthController authController) async {
+    if (authController.pickedProfileFile == null) {
+      showCustomSnackBar('profile_image_is_required'.tr);
+      return;
+    }
     if (authController.passwordController.text.isEmpty ||
         authController.confirmPasswordController.text.isEmpty) {
       showCustomSnackBar('password_is_required'.tr);
-      Get.to(() => const AdditionalSignUpScreen1());
       return;
     }
 
-    final profileController = Get.find<ProfileController>();
-    final List<String> services = [];
-    if (authController.isRideShare) {
-      services.add('ride_request');
-    }
-    if (authController.isParcelShare) {
-      services.add('parcel');
-    }
+    final List<String> services = ['ride_request'];
 
     String? deviceToken;
     try {
@@ -142,46 +137,37 @@ class _AdditionalSignUpVerificationScreenState
       log("Failed to get FCM token during signup: $e");
     }
 
-    final int? bagCapacity = int.tryParse(
-        authController.vehicleBagCapacityController.text.trim());
-
-    final VehicleBody vehicleBody = VehicleBody(
-      brandId: profileController.selectedBrand!.id,
-      modelId: profileController.selectedModel.id,
-      categoryId: profileController.selectedCategory.id,
-      licencePlateNumber: authController.vehiclePlateController.text.trim(),
-      licenceExpireDate:
-          profileController.dateFormat.format(profileController.startDate!),
-      vinNumber: '',
-      transmission: '',
-      fuelType: profileController.selectedFuelType,
-      ownership: 'driver',
-      parcelCapacityWeight:
-          authController.vehicleColorController.text.trim().isNotEmpty
-              ? authController.vehicleColorController.text.trim()
-              : null,
-      hasAc: authController.vehicleHasAc,
-      bagCapacity: bagCapacity,
-    );
+    final String phoneDigits = authController.phoneController.text.trim();
+    final String email = authController.emailController.text.trim().isEmpty
+        ? '$phoneDigits@driver.rakeb.app'
+        : authController.emailController.text.trim();
+    final String address = authController.addressController.text.trim();
+    final String gender = authController.selectedGender.isNotEmpty
+        ? authController.selectedGender
+        : (IdCardOcrHelper.genderFromNationalId(
+                authController.identityNumberController.text) ??
+            'male');
 
     final SignUpBody signUpBody = SignUpBody(
-      email: authController.emailController.text.trim(),
-      address: authController.addressController.text.trim(),
-      identityNumber: authController.identityNumberController.text.trim(),
-      identificationType: authController.identityType,
+      email: email,
+      address: address,
+      identityNumber: IdCardOcrHelper.normalizeDigits(
+              authController.identityNumberController.text)
+          .replaceAll(RegExp(r'\D'), ''),
+      identificationType: authController.identityType.isEmpty
+          ? 'nid'
+          : authController.identityType,
       identityExpireDate: authController.formattedIdentityExpireDate,
       fName: authController.fNameController.text.trim(),
       lName: authController.lNameController.text.trim(),
-      phone: authController.countryDialCode +
-          authController.phoneController.text.trim(),
+      phone: authController.countryDialCode + phoneDigits,
       password: authController.passwordController.text,
       confirmPassword: authController.confirmPasswordController.text,
       deviceToken: authController.getDeviceToken(),
       services: services,
       referralCode: authController.referralCodeController.text.trim(),
       fcmToken: deviceToken,
-      gender: authController.selectedGender,
-      vehicleBody: vehicleBody,
+      gender: gender,
     );
 
     await authController.register(authController.countryDialCode, signUpBody);
@@ -224,7 +210,7 @@ class _AdditionalSignUpVerificationScreenState
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            '5_of_5'.tr,
+                            '2_of_2'.tr,
                             style: textRegular.copyWith(
                               color: Colors.white,
                               fontSize: Dimensions.fontSizeExtraSmall,
@@ -275,7 +261,7 @@ class _AdditionalSignUpVerificationScreenState
                                   height: Dimensions.paddingSizeExtraSmall),
                               Center(
                                 child: Text(
-                                  'verification_documents_optional_desc'.tr,
+                                  'signup_step2_hint'.tr,
                                   textAlign: TextAlign.center,
                                   style: textRegular.copyWith(
                                     color: Theme.of(context)
@@ -283,6 +269,61 @@ class _AdditionalSignUpVerificationScreenState
                                         .withOpacity(0.6),
                                     fontSize: Dimensions.fontSizeSmall,
                                   ),
+                                ),
+                              ),
+                              const SizedBox(
+                                  height: Dimensions.paddingSizeLarge),
+                              Center(
+                                child: Column(
+                                  children: [
+                                    Text('${'profile_image'.tr}*',
+                                        style: textMedium),
+                                    const SizedBox(height: 10),
+                                    Stack(
+                                      children: [
+                                        authController.pickedProfileFile ==
+                                                null
+                                            ? ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(50),
+                                                child: Image.asset(
+                                                  Images.personPlaceholder,
+                                                  height: 90,
+                                                  width: 90,
+                                                  fit: BoxFit.cover,
+                                                ),
+                                              )
+                                            : CircleAvatar(
+                                                radius: 45,
+                                                backgroundImage: FileImage(
+                                                  File(authController
+                                                      .pickedProfileFile!.path),
+                                                ),
+                                              ),
+                                        Positioned(
+                                          right: 0,
+                                          bottom: 0,
+                                          child: InkWell(
+                                            onTap: () => authController
+                                                .pickImage(false, true),
+                                            child: Container(
+                                              decoration: BoxDecoration(
+                                                color: Theme.of(context)
+                                                    .primaryColor,
+                                                shape: BoxShape.circle,
+                                              ),
+                                              padding: const EdgeInsets.all(8),
+                                              child: const Icon(
+                                                Icons.camera_enhance_rounded,
+                                                color: Colors.white,
+                                                size: 16,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
                               ),
                               const SizedBox(
@@ -345,7 +386,7 @@ class _AdditionalSignUpVerificationScreenState
                                       ),
                                       onPressed: () async {
                                         await authController
-                                            .saveRegistrationDraft(step: 5);
+                                            .saveRegistrationDraft(step: 2);
                                         showCustomSnackBar(
                                             'draft_saved_successfully'.tr,
                                             isError: false);

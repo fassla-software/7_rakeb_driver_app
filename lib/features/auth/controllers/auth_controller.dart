@@ -17,6 +17,7 @@ import 'package:ride_sharing_user_app/features/auth/domain/models/signup_body.da
 import 'package:ride_sharing_user_app/features/auth/domain/services/auth_service_interface.dart';
 import 'package:ride_sharing_user_app/features/auth/screens/reset_password_screen.dart';
 import 'package:ride_sharing_user_app/features/auth/screens/sign_in_screen.dart';
+import 'package:ride_sharing_user_app/features/auth/screens/smart_card_review_screen.dart';
 import 'package:ride_sharing_user_app/features/auth/screens/verification_screen.dart';
 import 'package:ride_sharing_user_app/features/auth/widgets/approve_dialog_widget.dart';
 import 'package:ride_sharing_user_app/features/dashboard/screens/dashboard_screen.dart';
@@ -64,6 +65,7 @@ class AuthController extends GetxController implements GetxService {
 
   TextEditingController fNameController = TextEditingController();
   TextEditingController lNameController = TextEditingController();
+  TextEditingController fullNameController = TextEditingController();
   TextEditingController passwordController = TextEditingController();
   TextEditingController phoneController = TextEditingController();
   TextEditingController confirmPasswordController = TextEditingController();
@@ -210,9 +212,9 @@ class AuthController extends GetxController implements GetxService {
     if (source == null) return null;
     final XFile? picked = await ImagePicker().pickImage(
       source: source,
-      maxWidth: 1600,
-      maxHeight: 1600,
-      imageQuality: 85,
+      maxWidth: 2560,
+      maxHeight: 2560,
+      imageQuality: 95,
     );
     if (picked == null) return null;
     final persisted = await _persistPickedFile(picked, 'reg_id');
@@ -276,82 +278,66 @@ class AuthController extends GetxController implements GetxService {
     }
 
     if (!context.mounted) return;
-    if (!result.hasData) {
+    if (result.hasData) {
+      _applyIdCardResult(result);
+    } else {
       showCustomSnackBar('id_ocr_not_detected'.tr);
-      identityNumberNode.requestFocus();
-      return;
     }
+    await autoSaveRegistrationDraft(activeRegistrationStep);
+    await Get.to(
+      () => SmartCardReviewScreen(
+        initialImage: file,
+        initialResult: result,
+        onConfirm: (confirmed) async {
+          _applyIdCardResult(confirmed);
+          await autoSaveRegistrationDraft(activeRegistrationStep);
+          showCustomSnackBar('id_data_filled_check'.tr, isError: false);
+        },
+      ),
+    );
+  }
 
-    final prevNumber = identityNumberController.text;
-    final prevExpire = identityExpireDate;
-    bool confirmed = false;
-
-    if (result.nationalId != null) {
-      identityNumberController.text = result.nationalId!;
+  void _applyIdCardResult(IdCardOcrResult result) {
+    final bool frontOfCard = result.firstName?.trim().isNotEmpty ?? false;
+    if (result.nationalId != null &&
+        (identityNumberController.text.trim().isEmpty || frontOfCard)) {
+      identityNumberController.text =
+          IdCardOcrHelper.toArabicIndicDigits(result.nationalId!);
       if (_identityType.isEmpty) {
         _identityType = 'nid';
       }
+      final String? gender = result.gender ??
+          IdCardOcrHelper.genderFromNationalId(result.nationalId!);
+      if (gender != null) _selectedGender = gender;
+    } else if (result.gender != null) {
+      _selectedGender = result.gender!;
     }
     if (result.expiryDate != null) {
       identityExpireDate = result.expiryDate;
     }
-    update();
-
-    await Get.dialog(
-      AlertDialog(
-        title: Text('confirm_extracted_id_data'.tr),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('is_extracted_data_correct'.tr),
-            const SizedBox(height: 12),
-            if (result.nationalId != null)
-              Text(
-                '${'identification_number'.tr}: ${result.nationalId}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            if (result.expiryDate != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                '${'identity_expire_date'.tr}: ${DateFormat('yyyy-MM-dd').format(result.expiryDate!)}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ] else ...[
-              const SizedBox(height: 8),
-              Text('id_expiry_not_found_photograph_back'.tr),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              identityNumberController.text = prevNumber;
-              identityExpireDate = prevExpire;
-              update();
-              Get.back();
-            },
-            child: Text('no_edit'.tr),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              confirmed = true;
-              Get.back();
-            },
-            child: Text('yes_correct'.tr),
-          ),
-        ],
-      ),
-      barrierDismissible: false,
-    );
-
-    if (!confirmed) {
-      // Driver said the data is wrong -> he must type it himself
-      // (values were already reverted in the "No" button).
-      showCustomSnackBar('please_enter_id_data_manually'.tr);
-      identityNumberNode.requestFocus();
+    if (frontOfCard &&
+        (fNameController.text.trim().isEmpty || result.firstName != null)) {
+      fNameController.text = result.firstName!.trim();
+      lNameController.text = result.restName?.trim() ?? '';
+      fullNameController.text = result.fullName?.trim() ?? result.firstName!.trim();
     }
-    await autoSaveRegistrationDraft(activeRegistrationStep);
+    if (result.address != null &&
+        result.address!.trim().isNotEmpty &&
+        (addressController.text.trim().isEmpty || frontOfCard)) {
+      addressController.text = result.address!.trim();
+    }
+    if (result.phoneNumbers.isNotEmpty &&
+        phoneController.text.trim().isEmpty) {
+      phoneController.text = result.phoneNumbers.first;
+    }
+    update();
+  }
+
+  void syncFullName() {
+    final String first = fNameController.text.trim();
+    final String rest = lNameController.text.trim();
+    fullNameController.text =
+        [first, rest].where((part) => part.isNotEmpty).join(' ');
   }
 
   void removeImage(int index) {
@@ -476,6 +462,7 @@ class AuthController extends GetxController implements GetxService {
   static const String _draftKey = 'driver_registration_draft';
 
   Future<void> saveRegistrationDraft({int step = 1}) async {
+    syncFullName();
     final prefs = await SharedPreferences.getInstance();
     final profileController = Get.find<ProfileController>();
     final Map<String, dynamic> draft = {
@@ -484,6 +471,7 @@ class AuthController extends GetxController implements GetxService {
       'isParcelShare': isParcelShare,
       'fName': fNameController.text,
       'lName': lNameController.text,
+      'fullName': fullNameController.text,
       'countryDialCode': countryDialCode,
       'phone': phoneController.text,
       'referralCode': referralCodeController.text,
@@ -537,6 +525,9 @@ class AuthController extends GetxController implements GetxService {
       isParcelShare = draft['isParcelShare'] ?? true;
       fNameController.text = draft['fName'] ?? '';
       lNameController.text = draft['lName'] ?? '';
+      fullNameController.text = (draft['fullName'] ?? '').toString().trim().isNotEmpty
+          ? draft['fullName']
+          : '${draft['fName'] ?? ''} ${draft['lName'] ?? ''}'.trim();
       countryDialCode = draft['countryDialCode'] ?? '+20';
       phoneController.text = draft['phone'] ?? '';
       referralCodeController.text = draft['referralCode'] ?? '';
@@ -615,6 +606,7 @@ class AuthController extends GetxController implements GetxService {
       activeRegistrationStep = 0;
       fNameController.clear();
       lNameController.clear();
+      fullNameController.clear();
       passwordController.clear();
       phoneController.clear();
       confirmPasswordController.clear();

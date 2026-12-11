@@ -115,27 +115,34 @@ class _SplashScreenState extends State<SplashScreen>
           Get.offAll(() => const AccessLocationScreen());
         } else {
           Get.find<AuthController>().updateToken();
-          Future.delayed(const Duration(milliseconds: 1000), () {
+          Future.delayed(const Duration(milliseconds: 1000), () async {
             if (Get.find<AuthController>().isLoggedIn()) {
               Get.find<OutOfZoneController>().getZoneList();
-              Get.find<ProfileController>().getProfileInfo().then((value) {
-                if (value.statusCode == 200) {
-                  Get.find<LocationController>()
-                      .getCurrentLocation()
-                      .then((value) {
-                    if (widget.notificationData != null) {
-                      NotificationHelper.notificationToRoute(
-                          widget.notificationData!,
-                          formSplash: true,
-                          userName: widget.userName);
-                    } else {
-                      Get.offAll(() => const DashboardScreen());
-                    }
-                  });
-                  PusherHelper()
-                      .driverTripRequestSubscribe(value.body['data']['id']);
-                }
-              });
+              Response? profileResponse;
+              try {
+                profileResponse = await Get.find<ProfileController>()
+                    .getProfileInfo()
+                    .timeout(const Duration(seconds: 15));
+              } catch (e) {
+                debugPrint('splash profile: $e');
+              }
+              // Location must not block leaving the splash. A GPS fix can
+              // hang in release when Play Services never returns a result.
+              Get.find<LocationController>().getCurrentLocation();
+              if (profileResponse?.statusCode == 401) return;
+              if (profileResponse?.statusCode == 200) {
+                PusherHelper().driverTripRequestSubscribe(
+                    profileResponse!.body['data']['id']);
+              }
+              if (!mounted) return;
+              if (widget.notificationData != null) {
+                NotificationHelper.notificationToRoute(
+                    widget.notificationData!,
+                    formSplash: true,
+                    userName: widget.userName);
+              } else {
+                Get.offAll(() => const DashboardScreen());
+              }
             } else {
               if (Get.find<SplashController>().config!.maintenanceMode !=
                       null &&

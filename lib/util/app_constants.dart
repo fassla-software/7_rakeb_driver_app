@@ -9,6 +9,9 @@ class AppConstants {
       'AIzaSyCHj3QwVPXAcG57hgUCowCRtbc4moArVH0';
   /* 'AIzaSyCGSZyU5GjFtJuay5jjqRD-xIr3XhGu1Ek'; */
   //AIzaSyA8Qy5ipfdKm01zA3pDc-bK1ypII3tAKTI
+  /// Google key used to read the driver's ID card with Cloud Vision
+  /// (needs "Cloud Vision API" enabled on its Google Cloud project).
+  static const String idCardVisionApiKey = polylineMapKey;
   static const double appVersion = 2.1;
 
   /// Flutter SDK 3.24.0

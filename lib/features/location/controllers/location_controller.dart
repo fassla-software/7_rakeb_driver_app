@@ -42,8 +42,8 @@ class LocationController extends GetxController implements GetxService {
   DateTime? _lastServerUpdate;
 
   static const LocationSettings _oneShotSettings = LocationSettings(
-    accuracy: LocationAccuracy.medium,
-    timeLimit: Duration(seconds: 6),
+    accuracy: LocationAccuracy.low,
+    timeLimit: Duration(seconds: 4),
   );
 
   LocationSettings get _trackingSettings {
@@ -72,7 +72,24 @@ class LocationController extends GetxController implements GetxService {
       {bool isAnimate = true,
       MapController? mapController,
       bool callZone = true}) async {
-    final bool isSuccess = await checkPermission(() {});
+    try {
+      return await _readCurrentLocation(
+        isAnimate: isAnimate,
+        mapController: mapController,
+        callZone: callZone,
+      ).timeout(const Duration(seconds: 8));
+    } catch (e) {
+      debugPrint('getCurrentLocation gave up: $e');
+      return _position;
+    }
+  }
+
+  Future<Position> _readCurrentLocation(
+      {bool isAnimate = true,
+      MapController? mapController,
+      bool callZone = true}) async {
+    final bool isSuccess = await checkPermission(() {})
+        .timeout(const Duration(seconds: 5), onTimeout: () => false);
     if (!isSuccess) {
       return _position;
     }
@@ -80,12 +97,19 @@ class LocationController extends GetxController implements GetxService {
       final Position location = await Geolocator.getCurrentPosition(
         locationSettings: _oneShotSettings,
       );
-      _applyPosition(location, moveCamera: isAnimate, mapController: mapController);
+      _applyPosition(location,
+          moveCamera: isAnimate, mapController: mapController);
     } catch (e) {
       debugPrint('getCurrentLocation: $e');
-      final Position? last = await Geolocator.getLastKnownPosition();
-      if (last != null) {
-        _applyPosition(last, moveCamera: isAnimate, mapController: mapController);
+      try {
+        final Position? last = await Geolocator.getLastKnownPosition()
+            .timeout(const Duration(seconds: 2));
+        if (last != null) {
+          _applyPosition(last,
+              moveCamera: isAnimate, mapController: mapController);
+        }
+      } catch (lastError) {
+        debugPrint('last known position: $lastError');
       }
     }
     if (_position.latitude != 0 || _position.longitude != 0) {
@@ -103,13 +127,19 @@ class LocationController extends GetxController implements GetxService {
   Future<void> startTracking() async {
     if (_tracking || _locationSubscription != null) return;
     _tracking = true;
-    final bool isSuccess = await checkPermission(() {});
+    final bool isSuccess = await checkPermission(() {})
+        .timeout(const Duration(seconds: 5), onTimeout: () => false);
     if (!isSuccess) {
       _tracking = false;
       return;
     }
+    if (!_tracking || _locationSubscription != null) return;
     if (_position.latitude == 0 && _position.longitude == 0) {
-      await getCurrentLocation(callZone: false, isAnimate: false);
+      try {
+        final Position? last = await Geolocator.getLastKnownPosition()
+            .timeout(const Duration(seconds: 2));
+        if (last != null) _applyPosition(last);
+      } catch (_) {}
     }
     if (!_tracking || _locationSubscription != null) return;
     _locationSubscription = Geolocator.getPositionStream(
