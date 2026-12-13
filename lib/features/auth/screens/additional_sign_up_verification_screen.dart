@@ -11,6 +11,8 @@ import 'package:ride_sharing_user_app/common_widgets/button_widget.dart';
 import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
 import 'package:ride_sharing_user_app/features/auth/domain/models/signup_body.dart';
 import 'package:ride_sharing_user_app/features/auth/widgets/registration_draft_auto_save_mixin.dart';
+import 'package:ride_sharing_user_app/features/profile/controllers/profile_controller.dart';
+import 'package:ride_sharing_user_app/features/profile/domain/models/vehicle_body.dart';
 import 'package:ride_sharing_user_app/helper/display_helper.dart';
 import 'package:ride_sharing_user_app/helper/id_card_ocr_helper.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
@@ -148,6 +150,33 @@ class _AdditionalSignUpVerificationScreenState
                 authController.identityNumberController.text) ??
             'male');
 
+    final profileController = Get.find<ProfileController>();
+    VehicleBody? vehicleBody;
+    if (profileController.selectedBrand != null &&
+        profileController.selectedBrand!.id != null &&
+        profileController.selectedBrand!.id != 'abc') {
+      vehicleBody = VehicleBody(
+        brandId: profileController.selectedBrand!.id,
+        modelId: profileController.selectedModel.id != 'abc'
+            ? profileController.selectedModel.id
+            : null,
+        categoryId: profileController.selectedCategory.id != 'abc'
+            ? profileController.selectedCategory.id
+            : null,
+        licencePlateNumber: authController.vehiclePlateController.text.trim(),
+        licenceExpireDate: profileController.startDate != null
+            ? profileController.dateFormat.format(profileController.startDate!)
+            : null,
+        fuelType: profileController.selectedFuelType != 'select_fuel_type'
+            ? profileController.selectedFuelType
+            : null,
+        ownership: 'driver',
+        hasAc: authController.vehicleHasAc,
+        bagCapacity: int.tryParse(
+            authController.vehicleBagCapacityController.text.trim()),
+      );
+    }
+
     final SignUpBody signUpBody = SignUpBody(
       email: email,
       address: address,
@@ -168,6 +197,7 @@ class _AdditionalSignUpVerificationScreenState
       referralCode: authController.referralCodeController.text.trim(),
       fcmToken: deviceToken,
       gender: gender,
+      vehicleBody: vehicleBody,
     );
 
     await authController.register(authController.countryDialCode, signUpBody);

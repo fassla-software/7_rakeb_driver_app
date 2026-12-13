@@ -12,6 +12,11 @@ class AppConstants {
   /// Google key used to read the driver's ID card with Cloud Vision
   /// (needs "Cloud Vision API" enabled on its Google Cloud project).
   static const String idCardVisionApiKey = polylineMapKey;
+
+  /// Gemini API key & model used to read the driver's Egyptian National ID card.
+  static const String geminiApiKey =
+      'AQ.Ab8RN6IVkUjGVAy6TmSEwjjbgB05PwlnRxCQRzcY86S6NzNA-Q';
+  static const String geminiModel = 'gemini-3.5-flash-lite';
   static const double appVersion = 2.1;
 
   /// Flutter SDK 3.24.0

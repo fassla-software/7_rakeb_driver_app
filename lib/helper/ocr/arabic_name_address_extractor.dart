@@ -255,11 +255,15 @@ class ArabicNameAddressExtractor {
       }
     }
 
+    final String joinedAddress = addressParts.join(' ').trim();
+    final bool validAddress =
+        RegExp(r'[\u0621-\u064Aa-zA-Z]').allMatches(joinedAddress).length >= 3;
+
     return ArabicNameAddressResult(
       name: name.isEmpty ? null : name,
       firstName: firstName,
       restName: restName,
-      address: addressParts.isEmpty ? null : addressParts.join(' '),
+      address: validAddress ? joinedAddress : null,
     );
   }
 

@@ -353,4 +353,58 @@ void main() {
       );
     });
   });
+
+  group('Gemini JSON parsing', () {
+    test('parses structured Egyptian ID JSON with Arabic-Indic digits', () {
+      const jsonText = '''
+```json
+{
+  "national_id": "٣٠٢٠٣٢١٢٣٠٠٧٣٢",
+  "first_name": "أحمد",
+  "rest_name": "محمد علي حسن",
+  "address": "١٥ شارع التحرير الدقي الجيزة",
+  "gender": "ذكر",
+  "birth_date": null,
+  "issue_date": "2023-05-01",
+  "expiry_date": "٢٠٣٠-٠٥-٠١",
+  "factory_number": "AB1234567",
+  "raw_text": "جمهورية مصر العربية\\nبطاقة تحقيق الشخصية"
+}
+```
+''';
+      final result = IdCardOcrHelper.parseGeminiJson(jsonText);
+      expect(result, isNotNull);
+      expect(result!.nationalId, '30203212300732');
+      expect(result.firstName, 'أحمد');
+      expect(result.restName, 'محمد علي حسن');
+      expect(result.fullName, 'أحمد محمد علي حسن');
+      expect(result.address, '١٥ شارع التحرير الدقي الجيزة');
+      expect(result.gender, 'male');
+      expect(result.birthDate, DateTime(2002, 3, 21));
+      expect(result.issueDate, DateTime(2023, 5, 1));
+      expect(result.expiryDate, DateTime(2030, 5, 1));
+      expect(result.factoryNumber, 'AB1234567');
+    });
+
+    test('returns null on invalid or empty JSON', () {
+      expect(IdCardOcrHelper.parseGeminiJson('not json'), isNull);
+      expect(IdCardOcrHelper.parseGeminiJson('{}'), isNull);
+    });
+
+    test('rejects numeric-only address like 6 and falls back to raw_text', () {
+      const jsonText = '''
+{
+  "national_id": "30203212300732",
+  "first_name": "أحمد",
+  "rest_name": "محمد علي",
+  "address": "6",
+  "raw_text": "أحمد\\nمحمد علي\\n٦ شارع التحرير الدقي الجيزة"
+}
+''';
+      final result = IdCardOcrHelper.parseGeminiJson(jsonText);
+      expect(result, isNotNull);
+      expect(result!.address, isNot('6'));
+      expect(result.address, contains('التحرير'));
+    });
+  });
 }

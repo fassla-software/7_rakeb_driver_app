@@ -223,8 +223,18 @@ class IdCardOcrHelper {
     XFile imageFile, {
     OcrEngineConfig config = const OcrEngineConfig(),
   }) async {
+    // Gemini reads Egyptian ID cards directly (structured fields + raw text),
+    // so try it first; Cloud Vision and on-device OCR remain as fallbacks.
+    final IdCardOcrResult? geminiResult =
+        await _readWithGemini(imageFile.path);
+    if (geminiResult != null && geminiResult.hasData) {
+      debugPrint(
+          'ID_OCR gemini result => nationalId: ${geminiResult.nationalId}, name: ${geminiResult.fullName}, address: ${geminiResult.address}, gender: ${geminiResult.gender}, birth: ${geminiResult.birthDate}, expiry: ${geminiResult.expiryDate}');
+      return geminiResult;
+    }
+
     // Google Vision reads Arabic cards far better than the on-device engines,
-    // so try it first; the on-device pipeline below is the fallback.
+    // so try it next; the on-device pipeline below is the fallback.
     final String? cloudText = await _readWithGoogleVision(imageFile.path);
     if (cloudText != null && cloudText.trim().isNotEmpty) {
       final IdCardOcrResult cloud = buildSmartResult(
@@ -271,6 +281,200 @@ class IdCardOcrHelper {
     }
   }
 
+  static const String _geminiIdPrompt = '''
+Extract the visible fields from this Egyptian National ID card image (front or back) and return ONLY a valid JSON object with these exact keys:
+{
+  "national_id": "14-digit national ID using Western digits 0-9, or null",
+  "first_name": "first name in Arabic, or null",
+  "rest_name": "father, grandfather, and family names in Arabic, or null",
+  "address": "complete residential address in Arabic (combine all address lines: street/building, district/center, governorate — never return only a number like 6), or null",
+  "gender": "male or female, or null",
+  "birth_date": "YYYY-MM-DD, or null",
+  "issue_date": "YYYY-MM-DD, or null",
+  "expiry_date": "YYYY-MM-DD, or null",
+  "factory_number": "alphanumeric factory/serial code (e.g. AB1234567), or null",
+  "raw_text": "all visible text on the card line by line"
+}
+Rules:
+- Convert any Arabic-Indic digits (٠١٢٣٤٥٦٧٨٩) in national_id and dates to Western digits (0-9).
+- Do not guess or invent any field that is not clearly visible on the card; use null instead.
+''';
+
+  static Future<List<int>> _prepareJpegBytes(String imagePath) async {
+    final List<int> original = await File(imagePath).readAsBytes();
+    // A smaller JPEG uploads fast and is still sharp enough to read.
+    final img.Image? scaled = CardImagePreprocessor.decodeAndScale(
+      original,
+      minWidth: 1200,
+      maxWidth: 1800,
+    );
+    return scaled == null ? original : img.encodeJpg(scaled, quality: 90);
+  }
+
+  /// Same Gemini read, for testing.
+  @visibleForTesting
+  static Future<IdCardOcrResult?> readWithGemini(String imagePath,
+          {String? apiKey}) =>
+      _readWithGemini(imagePath, apiKey: apiKey);
+
+  static Future<IdCardOcrResult?> _readWithGemini(String imagePath,
+      {String? apiKey}) async {
+    apiKey ??= AppConstants.geminiApiKey;
+    if (apiKey.isEmpty) return null;
+    try {
+      final List<int> bytes = await _prepareJpegBytes(imagePath);
+      final Uri uri = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models/${AppConstants.geminiModel}:generateContent?key=$apiKey',
+      );
+      final response = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'contents': [
+                {
+                  'parts': [
+                    {
+                      'inlineData': {
+                        'mimeType': 'image/jpeg',
+                        'data': base64Encode(bytes),
+                      }
+                    },
+                    {'text': _geminiIdPrompt},
+                  ]
+                }
+              ],
+              'generationConfig': {
+                'temperature': 0.0,
+                'responseMimeType': 'application/json',
+              },
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+
+      debugPrint('ID_OCR gemini status: ${response.statusCode}');
+      if (response.statusCode != 200) {
+        debugPrint('ID_OCR gemini error: ${response.body}');
+        return null;
+      }
+      final dynamic decoded = jsonDecode(response.body);
+      final String? text = decoded['candidates']?[0]?['content']?['parts']?[0]
+              ?['text']
+          ?.toString();
+      if (text == null || text.trim().isEmpty) return null;
+      debugPrint('ID_OCR gemini text:\n$text');
+      return parseGeminiJson(text);
+    } catch (e) {
+      debugPrint('ID_OCR gemini failed: $e');
+      return null;
+    }
+  }
+
+  @visibleForTesting
+  static IdCardOcrResult? parseGeminiJson(String rawResponseText) {
+    try {
+      String cleaned = rawResponseText.trim();
+      if (cleaned.startsWith('```')) {
+        cleaned = cleaned
+            .replaceFirst(RegExp(r'^```(?:json)?\s*'), '')
+            .replaceFirst(RegExp(r'\s*```$'), '')
+            .trim();
+      }
+      final dynamic parsed = jsonDecode(cleaned);
+      if (parsed is! Map<String, dynamic>) return null;
+
+      String? strField(String key) {
+        final v = parsed[key]?.toString().trim();
+        if (v == null || v.isEmpty || v.toLowerCase() == 'null') return null;
+        return v;
+      }
+
+      DateTime? dateField(String key) {
+        final raw = strField(key);
+        if (raw == null) return null;
+        final normalized = normalizeDigits(raw);
+        return DateTime.tryParse(normalized);
+      }
+
+      final String rawText = strField('raw_text') ?? '';
+      final IdCardOcrResult? fallback = rawText.isEmpty
+          ? null
+          : buildSmartResult(readings: [rawText], nameReadings: [rawText]);
+
+      String? nationalId = strField('national_id');
+      if (nationalId != null) {
+        nationalId = normalizeDigits(nationalId).replaceAll(RegExp(r'\D'), '');
+        if (!isPlausibleEgyptianNationalId(nationalId)) {
+          nationalId = null;
+        }
+      }
+      nationalId ??= fallback?.nationalId;
+
+      final String? firstName = strField('first_name') ?? fallback?.firstName;
+      final String? restName = strField('rest_name') ?? fallback?.restName;
+      final String fullName = [firstName, restName]
+          .whereType<String>()
+          .where((p) => p.isNotEmpty)
+          .join(' ');
+      final String? rawAddress = strField('address');
+      final String? fallbackAddress =
+          _isPlausibleAddress(fallback?.address) ? fallback?.address : null;
+      final String? address =
+          _isPlausibleAddress(rawAddress) ? rawAddress : fallbackAddress;
+
+      String? gender = strField('gender')?.toLowerCase();
+      if (gender == 'ذكر') {
+        gender = 'male';
+      } else if (gender == 'أنثى' || gender == 'انثى') {
+        gender = 'female';
+      } else if (gender != 'male' && gender != 'female') {
+        gender = null;
+      }
+      gender ??= fallback?.gender ??
+          (nationalId == null ? null : genderFromNationalId(nationalId));
+
+      final DateTime? birthDate = dateField('birth_date') ??
+          fallback?.birthDate ??
+          (nationalId == null
+              ? null
+              : EgyptianIdFieldExtractor.birthDateFromNationalId(nationalId));
+      final DateTime? issueDate = dateField('issue_date') ?? fallback?.issueDate;
+      final DateTime? expiryDate =
+          dateField('expiry_date') ?? fallback?.expiryDate;
+      final String? factoryNumber =
+          strField('factory_number') ?? fallback?.factoryNumber;
+
+      final result = IdCardOcrResult(
+        nationalId: nationalId,
+        birthDate: birthDate,
+        issueDate: issueDate,
+        expiryDate: expiryDate,
+        fullName: fullName.isEmpty ? fallback?.fullName : fullName,
+        firstName: firstName,
+        restName: restName,
+        address: address,
+        gender: gender,
+        factoryNumber: factoryNumber,
+        allIds: fallback?.allIds ??
+            (nationalId == null ? const [] : [nationalId]),
+        phoneNumbers: fallback?.phoneNumbers ?? const [],
+        dates: fallback?.dates ?? const [],
+        serialNumbers: fallback?.serialNumbers ?? const [],
+        otherLines: fallback?.otherLines ?? const [],
+        rawText: rawText,
+      );
+      return result.hasData ? result : null;
+    } catch (e) {
+      debugPrint('ID_OCR gemini JSON parse failed: $e');
+      return null;
+    }
+  }
+
+  static bool _isPlausibleAddress(String? value) {
+    if (value == null) return false;
+    return RegExp(r'[\u0621-\u064Aa-zA-Z]').allMatches(value).length >= 3;
+  }
+
   /// Same Google Vision read, for the live test in test/.
   @visibleForTesting
   static Future<String?> readWithGoogleVision(String imagePath,
@@ -284,15 +488,7 @@ class IdCardOcrHelper {
     apiKey ??= AppConstants.idCardVisionApiKey;
     if (apiKey.isEmpty) return null;
     try {
-      final List<int> original = await File(imagePath).readAsBytes();
-      // A smaller JPEG uploads fast and is still sharp enough to read.
-      final img.Image? scaled = CardImagePreprocessor.decodeAndScale(
-        original,
-        minWidth: 1200,
-        maxWidth: 1800,
-      );
-      final List<int> bytes =
-          scaled == null ? original : img.encodeJpg(scaled, quality: 90);
+      final List<int> bytes = await _prepareJpegBytes(imagePath);
 
       final response = await http
           .post(

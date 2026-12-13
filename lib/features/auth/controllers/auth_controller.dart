@@ -326,10 +326,6 @@ class AuthController extends GetxController implements GetxService {
         (addressController.text.trim().isEmpty || frontOfCard)) {
       addressController.text = result.address!.trim();
     }
-    if (result.phoneNumbers.isNotEmpty &&
-        phoneController.text.trim().isEmpty) {
-      phoneController.text = result.phoneNumbers.first;
-    }
     update();
   }
 
