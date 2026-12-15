@@ -6,6 +6,7 @@ import 'package:ride_sharing_user_app/common_widgets/loader_widget.dart';
 import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
 import 'package:ride_sharing_user_app/features/profile/controllers/profile_controller.dart';
 import 'package:ride_sharing_user_app/features/splash/controllers/splash_controller.dart';
+import 'package:ride_sharing_user_app/helper/driver_map_helper.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
 import 'package:ride_sharing_user_app/util/styles.dart';
 
@@ -147,8 +148,15 @@ class ProfileStatusCardWidget extends StatelessWidget {
                               ElevatedButton(
                                 onPressed: () async {
                                   Get.back();
-                                  await profileController
+                                  final bool verified = await profileController
                                       .captureAndVerifyDailySelfie();
+                                  // Selfie done: carry on going online, the
+                                  // driver doesn't have to switch again.
+                                  if (verified &&
+                                      profileController.isOnline != '1') {
+                                    await _switchOnlineStatus(
+                                        profileController, true);
+                                  }
                                 },
                                 child: Text('take_selfie'.tr),
                               ),
@@ -157,30 +165,7 @@ class ProfileStatusCardWidget extends StatelessWidget {
                         );
                         return;
                       }
-                      if (GetPlatform.isIOS) {
-                        Get.dialog(const LoaderWidget(),
-                            barrierDismissible: false);
-                        await profileController
-                            .profileOnlineOffline(val)
-                            .then((value) {
-                          if (value.statusCode == 200) {
-                            Get.back();
-                          }
-                        });
-                      } else {
-                        Get.find<LocationController>()
-                            .checkPermission(() async {
-                          Get.dialog(const LoaderWidget(),
-                              barrierDismissible: false);
-                          await profileController
-                              .profileOnlineOffline(val)
-                              .then((value) {
-                            if (value.statusCode == 200) {
-                              Get.back();
-                            }
-                          });
-                        });
-                      }
+                      await _switchOnlineStatus(profileController, val);
                     },
                   ),
                 ]),
@@ -189,4 +174,27 @@ class ProfileStatusCardWidget extends StatelessWidget {
       ),
     );
   }
+  static Future<void> _switchOnlineStatus(
+      ProfileController profileController, bool val) async {
+    Future<void> send() async {
+      Get.dialog(const LoaderWidget(), barrierDismissible: false);
+      final Response value = await profileController.profileOnlineOffline(val);
+      if (value.statusCode == 200) {
+        if (Get.isDialogOpen ?? false) Get.back();
+        // Online now: show the map with the trip requests right away.
+        if (val && profileController.isOnline == '1') {
+          DriverMapHelper.onWentOnline();
+        }
+      }
+    }
+
+    if (GetPlatform.isIOS) {
+      await send();
+    } else {
+      Get.find<LocationController>().checkPermission(() async {
+        await send();
+      });
+    }
+  }
 }
+

@@ -22,15 +22,15 @@ class SplashRepository implements SplashRepositoryInterface {
   @override
   Future<bool> initSharedData() {
     if (!sharedPreferences.containsKey(AppConstants.theme)) {
-      return sharedPreferences.setBool(AppConstants.theme, false);
+      sharedPreferences.setBool(AppConstants.theme, false);
     }
     if (!sharedPreferences.containsKey(AppConstants.countryCode)) {
-      return sharedPreferences.setString(
-          AppConstants.countryCode, AppConstants.languages[0].countryCode);
+      sharedPreferences.setString(
+          AppConstants.countryCode, AppConstants.languages[1].countryCode);
     }
     if (!sharedPreferences.containsKey(AppConstants.languageCode)) {
-      return sharedPreferences.setString(
-          AppConstants.languageCode, AppConstants.languages[0].languageCode);
+      sharedPreferences.setString(
+          AppConstants.languageCode, AppConstants.languages[1].languageCode);
     }
 
     return Future.value(true);

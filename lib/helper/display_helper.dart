@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:ride_sharing_user_app/helper/network_error_gate.dart';
 import 'package:ride_sharing_user_app/helper/responsive_helper.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
@@ -13,6 +14,17 @@ void customPrint(String message) {
 }
 
 void showCustomSnackBar(String message,
+    {bool isError = true, int seconds = 3, String? subMessage}) {
+  if (NetworkErrorGate.isNetworkMessage(message)) {
+    NetworkErrorGate.showIfOffline(() => _showSnackBar(message,
+        isError: isError, seconds: seconds, subMessage: subMessage));
+    return;
+  }
+  _showSnackBar(message,
+      isError: isError, seconds: seconds, subMessage: subMessage);
+}
+
+void _showSnackBar(String message,
     {bool isError = true, int seconds = 3, String? subMessage}) {
   if (Get.context == null) return;
   ScaffoldMessenger.of(Get.context!).clearSnackBars();

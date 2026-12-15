@@ -24,7 +24,10 @@ class LocalizationController extends GetxController implements GetxService {
   int get selectIndex => _selectIndex;
   List<LanguageModel> get languages => _languages;
 
+  static const String _chosenKey = 'language_chosen_by_user';
+
   void setLanguage(Locale locale) {
+    sharedPreferences.setBool(_chosenKey, true);
     Get.updateLocale(locale);
     _locale = locale;
     _isLtr = !intl.Bidi.isRtlLanguage(_locale.languageCode);
@@ -40,6 +43,15 @@ class LocalizationController extends GetxController implements GetxService {
   }
 
   void loadCurrentLanguage() async {
+    // The first launch saved English as the language while the app showed
+    // Arabic, so the server answered in English and the app turned English
+    // after a restart. Until the user picks a language, the app is Arabic.
+    if (sharedPreferences.getBool(_chosenKey) != true) {
+      sharedPreferences.setString(
+          AppConstants.languageCode, AppConstants.languages[1].languageCode);
+      sharedPreferences.setString(
+          AppConstants.countryCode, AppConstants.languages[1].countryCode);
+    }
     _locale = Locale(
         sharedPreferences.getString(AppConstants.languageCode) ??
             AppConstants.languages[1].languageCode,

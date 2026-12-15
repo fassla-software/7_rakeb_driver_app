@@ -256,7 +256,8 @@ class RideController extends GetxController implements GetxService {
 
   String polyline = '';
 
-  Future<Response> getRideDetailBeforeAccept(String tripId) async {
+  Future<Response> getRideDetailBeforeAccept(String tripId,
+      {bool showError = true}) async {
     isLoading = true;
     update();
     Response response =
@@ -272,7 +273,7 @@ class RideController extends GetxController implements GetxService {
       }
     } else {
       isLoading = false;
-      ApiChecker.checkApi(response);
+      if (showError) ApiChecker.checkApi(response);
     }
 
     update();
@@ -576,7 +577,17 @@ class RideController extends GetxController implements GetxService {
       pendingRideRequestModel?.totalSize = 0;
       pendingRideRequestModel?.offset = '1';
       isLoading = false;
-      ApiChecker.checkApi(response);
+      // The server answers "No trips near you" as an error, and the app showed
+      // it on every refresh, even while requests were coming. It isn't an
+      // error for the driver, so it's not shown; a logout or an unapproved
+      // vehicle still is.
+      final String code = response.body is Map
+          ? '${response.body['response_code'] ?? ''}'
+          : '';
+      if (response.statusCode == 401 ||
+          code.startsWith('vehicle_not_approved')) {
+        ApiChecker.checkApi(response);
+      }
     }
     update();
     return response;

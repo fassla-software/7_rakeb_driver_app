@@ -1,8 +1,11 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:get/get.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:ride_sharing_user_app/common_widgets/expandable_bottom_sheet.dart';
+import 'package:ride_sharing_user_app/common_widgets/sos_sheet_widget.dart';
+import 'package:ride_sharing_user_app/localization/localization_controller.dart';
 import 'package:ride_sharing_user_app/features/dashboard/screens/dashboard_screen.dart';
 import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
 import 'package:ride_sharing_user_app/features/map/controllers/map_controller.dart';
@@ -12,6 +15,7 @@ import 'package:ride_sharing_user_app/features/map/widgets/expendale_bottom_shee
 import 'package:ride_sharing_user_app/features/profile/screens/profile_screen.dart';
 import 'package:ride_sharing_user_app/features/ride/controllers/ride_controller.dart';
 import 'package:ride_sharing_user_app/features/ride/screens/ride_request_list_screen.dart';
+import 'package:ride_sharing_user_app/helper/driver_map_helper.dart';
 import 'package:ride_sharing_user_app/theme/theme_controller.dart';
 import 'package:ride_sharing_user_app/util/app_constants.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
@@ -32,6 +36,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    DriverMapHelper.mapOpened();
     WidgetsBinding.instance.addObserver(this);
     _findingCurrentRoute();
   }
@@ -88,7 +93,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             RideState.pending) {
           Get.find<RiderMapController>()
               .setRideCurrentState(RideState.initial, notify: false);
-          Get.find<RiderMapController>().setSheetHeight(0, false);
+          // Keep the "stay online" part and its buttons (trip requests,
+          // refresh) open; at 0 the sheet was folded away and drivers
+          // couldn't find their requests.
+          Get.find<RiderMapController>().setSheetHeight(400, true);
         }
 
         Get.find<RideController>()
@@ -136,6 +144,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    DriverMapHelper.mapClosed();
     if (Get.isRegistered<RiderMapController>() &&
         Get.find<RiderMapController>().mapController == _mapController) {
       Get.find<RiderMapController>().mapController = null;
@@ -224,8 +233,29 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     onTap: () => Get.to(const ProfileScreen()),
                     child: const DriverHeaderInfoWidget(),
                   ),
+                  // SOS while a trip is accepted or ongoing.
+                  if (riderMapController.currentRideState ==
+                          RideState.accepted ||
+                      riderMapController.currentRideState ==
+                          RideState.ongoing)
+                    Positioned(
+                      top: MediaQuery.of(context).padding.top + 120,
+                      left: Get.find<LocalizationController>().isLtr
+                          ? Dimensions.paddingSizeDefault
+                          : null,
+                      right: Get.find<LocalizationController>().isLtr
+                          ? null
+                          : Dimensions.paddingSizeDefault,
+                      child: SosButtonWidget(
+                        tripSummary: rideController.tripDetail == null
+                            ? null
+                            : '${'pickup'.tr}: ${rideController.tripDetail?.pickupAddress ?? ''}\n'
+                                '${'destination'.tr}: ${rideController.tripDetail?.destinationAddress ?? ''}',
+                      ),
+                    ),
                   Positioned(
-                      bottom: Get.width * 0.87,
+                      bottom: math.max(Get.width * 0.87,
+                          riderMapController.sheetHeight + 70),
                       right: 0,
                       child: Align(
                         alignment: Alignment.bottomRight,
@@ -247,7 +277,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         }),
                       )),
                   Positioned(
-                      bottom: Get.width * 0.73,
+                      bottom: math.max(Get.width * 0.73,
+                          riderMapController.sheetHeight + 10),
                       right: 0,
                       child: Align(
                         alignment: Alignment.bottomRight,

@@ -18,11 +18,28 @@ import 'package:path/path.dart';
 class ApiClient extends GetxService {
   final String appBaseUrl;
   final SharedPreferences sharedPreferences;
-  static final String noInternetMessage = 'connection_to_api_server_failed'.tr;
+  static String get noInternetMessage => 'connection_to_api_server_failed'.tr;
+
+  /// Prints why a request failed. Before, every error (a slow server, a
+  /// parsing bug) silently became "no internet".
+  void _logFailure(String? uri, Object error) {
+    if (kDebugMode) {
+      print('====> API Failed: $uri -> ${error.runtimeType}: $error');
+    }
+  }
   final int timeoutInSeconds = 30;
 
   late String token;
   late Map<String, String> _mainHeaders;
+
+  /// The headers with the language the app shows now, so the server answers
+  /// in that language (it used to keep the language from app start).
+  Map<String, String> get _currentHeaders => {
+        ..._mainHeaders,
+        AppConstants.localization:
+            sharedPreferences.getString(AppConstants.languageCode) ??
+                AppConstants.languages[1].languageCode,
+      };
 
   ApiClient({required this.appBaseUrl, required this.sharedPreferences}) {
     token = sharedPreferences.getString(AppConstants.token) ?? '';
@@ -63,18 +80,19 @@ class ApiClient extends GetxService {
       );
 
       if (kDebugMode) {
-        log('====> API Call: $fullUri\nHeaders: ${headers ?? _mainHeaders}');
+        log('====> API Call: $fullUri\nHeaders: ${headers ?? _currentHeaders}');
       }
 
       http.Response response = await http
           .get(
             fullUri,
-            headers: headers ?? _mainHeaders,
+            headers: headers ?? _currentHeaders,
           )
           .timeout(Duration(seconds: timeoutInSeconds));
 
       return handleResponse(response, uri);
     } catch (e) {
+      _logFailure(uri, e);
       return Response(statusCode: 1, statusText: noInternetMessage);
     }
   }
@@ -90,11 +108,12 @@ class ApiClient extends GetxService {
           .post(
             Uri.parse(appBaseUrl + uri),
             body: jsonEncode(body),
-            headers: headers ?? _mainHeaders,
+            headers: headers ?? _currentHeaders,
           )
           .timeout(Duration(seconds: timeoutInSeconds));
       return handleResponse(response, uri);
     } catch (e) {
+      _logFailure(uri, e);
       return Response(statusCode: 1, statusText: noInternetMessage);
     }
   }
@@ -113,7 +132,7 @@ class ApiClient extends GetxService {
       }
       http.MultipartRequest request =
           http.MultipartRequest('POST', Uri.parse(appBaseUrl + uri));
-      final Map<String, String> reqHeaders = Map.from(headers ?? _mainHeaders);
+      final Map<String, String> reqHeaders = Map.from(headers ?? _currentHeaders);
       reqHeaders.remove('Content-Type');
       request.headers.addAll(reqHeaders);
 
@@ -173,7 +192,7 @@ class ApiClient extends GetxService {
       {Map<String, String>? headers, PlatformFile? otherFile}) async {
     http.MultipartRequest request =
         http.MultipartRequest('POST', Uri.parse(appBaseUrl + uri!));
-    request.headers.addAll(headers ?? _mainHeaders);
+    request.headers.addAll(headers ?? _currentHeaders);
 
     if (otherFile != null) {
       request.files.add(http.MultipartFile('files[${multipartBody!.length}]',
@@ -210,7 +229,7 @@ class ApiClient extends GetxService {
     int i = 0;
     http.MultipartRequest request =
         http.MultipartRequest('POST', Uri.parse(appBaseUrl + uri!));
-    request.headers.addAll(headers ?? _mainHeaders);
+    request.headers.addAll(headers ?? _currentHeaders);
 
     if (multipartBody != null) {
       for (MultipartBody multipart in multipartBody) {
@@ -251,11 +270,12 @@ class ApiClient extends GetxService {
           .put(
             Uri.parse(appBaseUrl + uri),
             body: jsonEncode(body),
-            headers: headers ?? _mainHeaders,
+            headers: headers ?? _currentHeaders,
           )
           .timeout(Duration(seconds: timeoutInSeconds));
       return handleResponse(response, uri);
     } catch (e) {
+      _logFailure(uri, e);
       return Response(statusCode: 1, statusText: noInternetMessage);
     }
   }
@@ -269,16 +289,37 @@ class ApiClient extends GetxService {
       http.Response response = await http
           .delete(
             Uri.parse(appBaseUrl + uri),
-            headers: headers ?? _mainHeaders,
+            headers: headers ?? _currentHeaders,
           )
           .timeout(Duration(seconds: timeoutInSeconds));
       return handleResponse(response, uri);
     } catch (e) {
+      _logFailure(uri, e);
       return Response(statusCode: 1, statusText: noInternetMessage);
     }
   }
 
   Response handleResponse(http.Response response, String uri) {
+    try {
+      return _handleResponse(response, uri);
+    } catch (e) {
+      _logFailure(uri, e);
+      dynamic body;
+      try {
+        body = jsonDecode(response.body);
+      } catch (_) {
+        body = response.body;
+      }
+      return Response(
+        statusCode: response.statusCode,
+        body: body,
+        bodyString: response.body,
+        statusText: response.reasonPhrase,
+      );
+    }
+  }
+
+  Response _handleResponse(http.Response response, String uri) {
     dynamic body;
     try {
       body = jsonDecode(response.body);
@@ -309,7 +350,7 @@ class ApiClient extends GetxService {
         localResponse = Response(
             statusCode: localResponse.statusCode,
             body: localResponse.body,
-            statusText: localResponse.body['message']);
+            statusText: localResponse.body['message']?.toString());
       }
     } else if (localResponse.statusCode != 200 && localResponse.body == null) {
       localResponse = Response(statusCode: 0, statusText: noInternetMessage);

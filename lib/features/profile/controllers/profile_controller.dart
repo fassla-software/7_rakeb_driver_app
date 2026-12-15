@@ -30,6 +30,7 @@ import 'package:ride_sharing_user_app/features/profile/domain/models/vehicle_bra
 import 'package:ride_sharing_user_app/features/profile/domain/services/profile_service_interface.dart';
 import 'package:ride_sharing_user_app/features/ride/controllers/ride_controller.dart';
 import 'package:ride_sharing_user_app/helper/display_helper.dart';
+import 'package:ride_sharing_user_app/helper/driver_map_helper.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
 
 class ProfileController extends GetxController implements GetxService {
@@ -120,12 +121,88 @@ class ProfileController extends GetxController implements GetxService {
       } else {
         stopLocationRecord();
       }
+      if (isOnline == "1") {
+        _afterOnlineProfileLoaded();
+      }
     } else {
       ApiChecker.checkApi(response);
     }
     isLoading = false;
     update();
     return response;
+  }
+
+  /// While online: ask for the daily selfie if a new day started, otherwise
+  /// open the trips map once (drivers didn't find it behind the side tab).
+  void _afterOnlineProfileLoaded() {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (await needsDailySelfie()) {
+        await promptDailySelfieWhileOnline();
+      }
+      if (Get.isRegistered<RideController>() &&
+          Get.find<RideController>().notSplashRoute) {
+        DriverMapHelper.openWhenOnline();
+      }
+    });
+  }
+
+  Timer? _selfieCheckTimer;
+  bool _selfiePromptOpen = false;
+
+  @override
+  void onInit() {
+    super.onInit();
+    // The selfie used to be asked only when switching to online, so a driver
+    // who stayed online past 8 AM was never asked. Check every few minutes.
+    _selfieCheckTimer ??= Timer.periodic(
+        const Duration(minutes: 5), (_) => promptDailySelfieWhileOnline());
+  }
+
+  @override
+  void onClose() {
+    _selfieCheckTimer?.cancel();
+    super.onClose();
+  }
+
+  DateTime? _selfieSnoozedUntil;
+
+  Future<void> promptDailySelfieWhileOnline() async {
+    if (_selfiePromptOpen || isOnline != '1' || profileInfo == null) return;
+    // "Later" waits 5 minutes before asking again.
+    if (_selfieSnoozedUntil != null &&
+        DateTime.now().isBefore(_selfieSnoozedUntil!)) {
+      return;
+    }
+    if (!await needsDailySelfie()) return;
+    if (Get.isDialogOpen ?? false) return;
+    _selfiePromptOpen = true;
+    try {
+      final dynamic takeSelfie = await Get.dialog(
+        AlertDialog(
+          title: Text('daily_selfie_title'.tr,
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          content: Text('daily_selfie_message'.tr),
+          actions: [
+            TextButton(
+              onPressed: () => Get.back(),
+              child: Text('later'.tr),
+            ),
+            ElevatedButton(
+              onPressed: () => Get.back(result: true),
+              child: Text('take_selfie'.tr),
+            ),
+          ],
+        ),
+        barrierDismissible: false,
+      );
+      if (takeSelfie == true) {
+        await captureAndVerifyDailySelfie();
+      } else {
+        _selfieSnoozedUntil = DateTime.now().add(const Duration(minutes: 5));
+      }
+    } finally {
+      _selfiePromptOpen = false;
+    }
   }
 
   Future<void> getDailyLog() async {

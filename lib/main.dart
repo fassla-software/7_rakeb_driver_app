@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_downloader/flutter_downloader.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
+import 'package:ride_sharing_user_app/helper/driver_map_helper.dart';
 import 'package:ride_sharing_user_app/helper/notification_helper.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
@@ -167,63 +168,11 @@ class MyApp extends StatelessWidget {
                                               top: Get.height * 0.3,
                                               right: 0,
                                               child: GestureDetector(
-                                                onTap: () async {
-                                                  Response res =
-                                                      await rideController
-                                                          .getRideDetails(
-                                                              rideController
-                                                                      .rideId ??
-                                                                  '1',
-                                                              fromHomeScreen:
-                                                                  true);
-                                                  if (res.statusCode == 403) {
-                                                    Response pendingRes =
-                                                        await rideController
-                                                            .getRideDetailBeforeAccept(
-                                                                rideController
-                                                                        .rideId ??
-                                                                    '1');
-                                                    if (pendingRes.statusCode ==
-                                                        200) {
-                                                      Get.find<
-                                                              RiderMapController>()
-                                                          .getPickupToDestinationPolyline();
-                                                      Get.find<
-                                                              RiderMapController>()
-                                                          .setRideCurrentState(
-                                                              RideState
-                                                                  .pending);
-                                                      Get.find<
-                                                              RiderMapController>()
-                                                          .setSheetHeight(
-                                                              450, true);
-                                                    } else {
-                                                      Get.find<
-                                                              RiderMapController>()
-                                                          .setRideCurrentState(
-                                                              RideState
-                                                                  .initial);
-                                                    }
-                                                  } else if (rideController
-                                                              .tripDetail
-                                                              ?.currentStatus ==
-                                                          'returning' ||
-                                                      rideController.tripDetail
-                                                              ?.currentStatus ==
-                                                          'returned') {
-                                                    Get.find<
-                                                            RiderMapController>()
-                                                        .setRideCurrentState(
-                                                            RideState.initial);
-                                                  }
-                                                  Get.to(
-                                                      () => const MapScreen());
-                                                },
+                                                onTap: () => DriverMapHelper.open(),
                                                 onHorizontalDragEnd:
                                                     (DragEndDetails details) {
                                                   _onHorizontalDrag(details);
-                                                  Get.to(
-                                                      () => const MapScreen());
+                                                  DriverMapHelper.open();
                                                 },
                                                 child: Stack(children: [
                                                   SizedBox(

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:pin_code_fields/pin_code_fields.dart';
+import 'package:flutter/services.dart';
 import 'package:ride_sharing_user_app/common_widgets/app_bar_widget.dart';
 import 'package:ride_sharing_user_app/common_widgets/button_widget.dart';
 import 'package:ride_sharing_user_app/common_widgets/image_widget.dart';
@@ -56,7 +56,7 @@ class _TripOtpScreenState extends State<TripOtpScreen> {
 
   Future<void> _startTrip(RideController rideController) async {
     final tripId = rideController.tripDetail?.id;
-    if (tripId == null) return;
+    if (tripId == null || rideController.isPinVerificationLoading) return;
     if (rideController.verificationCode.length != 4) {
       showCustomSnackBar('pin_code_is_required'.tr);
       return;
@@ -214,41 +214,10 @@ class _TripOtpScreenState extends State<TripOtpScreen> {
                     },
                   ),
                   const SizedBox(height: Dimensions.paddingSizeExtraLarge),
-                  // Digits are always typed left to right, also in Arabic.
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: PinCodeTextField(
-                      length: 4,
-                      appContext: context,
-                      controller: _pinController,
-                      autoFocus: true,
-                      obscureText: false,
-                      showCursor: true,
-                      keyboardType: TextInputType.number,
-                      animationType: AnimationType.fade,
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      textStyle: textBold.copyWith(fontSize: 24),
-                      pinTheme: PinTheme(
-                        shape: PinCodeFieldShape.box,
-                        fieldHeight: 64,
-                        fieldWidth: 60,
-                        borderWidth: 1.5,
-                        borderRadius: BorderRadius.circular(14),
-                        selectedColor: theme.primaryColor,
-                        selectedFillColor: theme.primaryColor.withOpacity(.12),
-                        inactiveFillColor:
-                            theme.disabledColor.withOpacity(.125),
-                        inactiveColor: theme.disabledColor.withOpacity(.25),
-                        activeColor: theme.primaryColor,
-                        activeFillColor: theme.primaryColor.withOpacity(.12),
-                      ),
-                      animationDuration: const Duration(milliseconds: 300),
-                      backgroundColor: Colors.transparent,
-                      enableActiveFill: true,
-                      onChanged: rideController.updateVerificationCode,
-                      onCompleted: (_) => _startTrip(rideController),
-                      beforeTextPaste: (text) => true,
-                    ),
+                  TripPinInput(
+                    controller: _pinController,
+                    onChanged: rideController.updateVerificationCode,
+                    onCompleted: (_) => _startTrip(rideController),
                   ),
                 ]),
               ),
@@ -269,6 +238,162 @@ class _TripOtpScreenState extends State<TripOtpScreen> {
           ]),
         );
       }),
+    );
+  }
+}
+
+
+/// Four boxes for the trip PIN. One hidden text field holds the code and the
+/// boxes are drawn from it, so each typed digit always lands in the next box
+/// and backspace always clears the last one. Arabic digits (٠-٩) are turned
+/// into 0-9 so the server gets the code it expects.
+class TripPinInput extends StatefulWidget {
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onCompleted;
+  final int length;
+  const TripPinInput({
+    super.key,
+    required this.controller,
+    required this.onChanged,
+    required this.onCompleted,
+    this.length = 4,
+  });
+
+  @override
+  State<TripPinInput> createState() => _TripPinInputState();
+}
+
+class _TripPinInputState extends State<TripPinInput> {
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_refresh);
+    _focusNode.addListener(_refresh);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_refresh);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  void _onChanged(String value) {
+    widget.onChanged(value);
+    if (value.length == widget.length) {
+      widget.onCompleted(value);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final String code = widget.controller.text;
+    final bool focused = _focusNode.hasFocus;
+
+    return Directionality(
+      // Digits are always typed left to right, also in Arabic.
+      textDirection: TextDirection.ltr,
+      child: SizedBox(
+        height: 64,
+        child: Stack(children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: List.generate(widget.length, (index) {
+              final bool filled = index < code.length;
+              final bool current = focused &&
+                  (index == code.length ||
+                      (code.length == widget.length &&
+                          index == widget.length - 1));
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 60,
+                height: 64,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: filled || current
+                      ? theme.primaryColor.withOpacity(.12)
+                      : theme.disabledColor.withOpacity(.125),
+                  border: Border.all(
+                    width: 1.5,
+                    color: current || filled
+                        ? theme.primaryColor
+                        : theme.disabledColor.withOpacity(.25),
+                  ),
+                ),
+                child: Text(
+                  filled ? code[index] : '',
+                  style: textBold.copyWith(fontSize: 24),
+                ),
+              );
+            }),
+          ),
+          // The real input sits on top of the boxes, invisible, so tapping
+          // any box opens the keyboard.
+          Positioned.fill(
+            child: Opacity(
+              opacity: 0,
+              child: TextField(
+                controller: widget.controller,
+                focusNode: _focusNode,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                showCursor: false,
+                enableInteractiveSelection: false,
+                autocorrect: false,
+                enableSuggestions: false,
+                maxLength: widget.length,
+                inputFormatters: [
+                  _DigitsOnlyFormatter(),
+                  LengthLimitingTextInputFormatter(widget.length),
+                ],
+                decoration: const InputDecoration(
+                  counterText: '',
+                  border: InputBorder.none,
+                ),
+                onChanged: _onChanged,
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _DigitsOnlyFormatter extends TextInputFormatter {
+  static const String _arabic = '٠١٢٣٤٥٦٧٨٩';
+  static const String _persian = '۰۱۲۳۴۵۶۷۸۹';
+
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    final StringBuffer digits = StringBuffer();
+    for (final int rune in newValue.text.runes) {
+      final String char = String.fromCharCode(rune);
+      int index = _arabic.indexOf(char);
+      if (index < 0) index = _persian.indexOf(char);
+      if (index >= 0) {
+        digits.write(index);
+      } else if (RegExp(r'[0-9]').hasMatch(char)) {
+        digits.write(char);
+      }
+    }
+    final String text = digits.toString();
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
     );
   }
 }
